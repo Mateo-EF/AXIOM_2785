@@ -27,8 +27,8 @@ public class AutonomousTest {
 
     private static final double kEpsilon = 1e-9;
 
-    private DriveIOSim io;
-    private DriveSubsystem drive;
+    private ArmIOSim io;
+    private ArmSubsystem drive;
 
     @BeforeEach
     public void setUp() {
@@ -36,8 +36,8 @@ public class AutonomousTest {
         SimHooks.pauseTiming();
         CommandScheduler.getInstance().cancelAll();
         CommandScheduler.getInstance().unregisterAllSubsystems();
-        io = new DriveIOSim();
-        drive = new DriveSubsystem(io);
+        io = new ArmIOSim();
+        drive = new ArmSubsystem(io);
         DriverStationSim.setAutonomous(true);
         DriverStationSim.setEnabled(true);
         DriverStationSim.notifyNewData();

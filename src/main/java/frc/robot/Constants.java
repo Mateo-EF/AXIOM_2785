@@ -30,6 +30,7 @@ public final class Constants {
         public static final int kLeftFollowerId = 2;                                      // [PROVISIONAL]
 
         // Lado derecho: lider y seguidor
+        
         public static final ControllerType kRightLeaderType = ControllerType.TALON_SRX;   // [PROVISIONAL]
         public static final int kRightLeaderId = 3;                                       // [PROVISIONAL]
         public static final ControllerType kRightFollowerType = ControllerType.TALON_SRX; // [PROVISIONAL]
@@ -120,6 +121,56 @@ public final class Constants {
         public static final double kForwardPercent = 0.40;
         public static final String kDoNothingName = "No hacer nada";
         public static final String kForwardName = "Avanzar 3 segundos";
+    }
+
+    // ===== AGREGADO: constantes del brazo (2 motores Kraken X60) =====
+    public static final class ArmConstants {
+
+        // Constructor privado: esta clase solo guarda constantes
+        private ArmConstants() {}
+
+        // ID CAN del motor lider (el que recibe las ordenes)  [PROVISIONAL]
+        public static final int kLeaderId = 20;
+        // ID CAN del motor seguidor (copia al lider)  [PROVISIONAL]
+        public static final int kFollowerId = 21;
+        // Cantidad de motores del brazo (se usa en la simulacion)
+        public static final int kMotorCount = 2;
+
+        // false: voltaje positivo gira antihorario. Cambiar si el brazo baja al pedir subir  [PROVISIONAL]
+        public static final boolean kLeaderClockwisePositive = false;
+        // true: el seguidor gira al reves que el lider (motores en lados opuestos, espejeados)
+        // false: ambos giran igual (motores del mismo lado)  [PROVISIONAL]
+        public static final boolean kFollowerOpposed = true;
+
+        // Angulo minimo: brazo tocando el piso
+        public static final double kMinAngleDeg = 90.0;
+        // Angulo maximo: brazo apuntando arriba
+        public static final double kMaxAngleDeg = 180.0;
+        // Angulo intermedio para el boton B  [SUGERIDO]
+        public static final double kMidAngleDeg = 135.0;
+
+        // Vueltas del motor por 1 vuelta del brazo  [PROVISIONAL]
+        public static final double kGearRatio = 100.0;
+        // Velocidad maxima del movimiento en grados/s  [SUGERIDO]
+        public static final double kMaxVelDegPerSec = 90.0;
+        // Aceleracion maxima en grados/s^2  [SUGERIDO]
+        public static final double kMaxAccelDegPerSec2 = 180.0;
+
+        // Limite de corriente del estator por motor, en amperes  [SUGERIDO]
+        public static final double kStatorCurrentLimitAmps = 40.0;
+        // Limite de corriente de la bateria por motor, en amperes  [SUGERIDO]
+        public static final double kSupplyCurrentLimitAmps = 30.0;
+
+        // Voltaje para compensar la gravedad con el brazo horizontal  [SUGERIDO]
+        public static final double kG = 0.15;
+        // Voltaje para vencer la friccion  [SUGERIDO]
+        public static final double kS = 0.15;
+        // Voltaje por cada rotacion/s del brazo  [SUGERIDO]
+        public static final double kV = 12.0;
+        // Ganancia proporcional: fuerza para corregir el error  [SUGERIDO]
+        public static final double kP = 40.0;
+        // Ganancia derivativa: frena para no pasarse  [SUGERIDO]
+        public static final double kD = 0.5;
     }
 
     public static final class AllianceConstants {
