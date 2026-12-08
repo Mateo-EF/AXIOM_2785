@@ -147,6 +147,9 @@ public final class Constants {
         // La lectura del TOF parpadea (valida/invalida): el limite se activa al instante, pero
         // solo se suelta si el sensor deja de ver el brazo todo este tiempo seguido  [SUGERIDO]
         public static final double kTofHoldSeconds = 0.3;
+        // El TOF solo cuenta como limite de abajo si el encoder marca este angulo o menos.
+        // Mas arriba lo que ve no es el brazo (garra, pieza) y se ignora  [SUGERIDO]
+        public static final double kTofMaxAngleDeg = 20.0;
         // Tiempo de muestreo del TOF en ms (modo Short)  [SUGERIDO]
         public static final double kTofSampleMs = 25.0;
 

@@ -267,7 +267,7 @@ Archivos en `src/main/java/frc/robot/subsystems/arm/`, con la misma capa IO que 
 - **2 Kraken X60** (TalonFX): líder **ID 20**, seguidor **ID 21**, en el bus `"rio"`. El seguidor copia lo que hace el líder: el código solo le manda voltaje al líder. Si gira opuesto o igual al líder lo decide `kFollowerOpposesLeader`.
 - **Reducción:** `kMotorToArmReduction = 100` (el motor da 100 vueltas por cada vuelta del brazo). Es **provisional**.
 - **Encoder (fuente de verdad):** WCP ThroughBore con CANcoder (**ID 22**) en el eje final del pivote. Gira 1:1 con el brazo y es absoluto: sabe el ángulo aunque se apague el robot.
-- **Límite de abajo (adelante):** sensor **TOF de PlayingWithFusion** (**ID 0**). Los TOF tienen su propio espacio de IDs CAN: no chocan con los TalonFX ni el CANcoder. "Detecta el brazo" = lectura válida y rango ≤ `kTofDetectMm` (60 mm). Si no ve nada, la lectura sale inválida y cuenta como **no detectado** (eso no es falla).
+- **Límite de abajo (adelante):** sensor **TOF de PlayingWithFusion** (**ID 0**). Los TOF tienen su propio espacio de IDs CAN: no chocan con los TalonFX ni el CANcoder. "Detecta el brazo" = lectura válida y rango ≤ `kTofDetectMm` (400 mm), y solo con el brazo en `kTofMaxAngleDeg` (20°) o menos: más arriba lo que ve no es el brazo y se ignora. Si no ve nada, la lectura sale inválida y cuenta como **no detectado** (eso no es falla).
 - **Límite de atrás (arriba):** **limit switch magnético** al roboRIO, en DIO 0.
 - Motores en **brake**: en neutro el brazo no cae libre por su peso. El brake no es un freno mecánico.
 
@@ -289,7 +289,7 @@ Las banderas de sentido (`kLeaderInverted`, `kFollowerOpposesLeader`, `kEncoderI
 | Confirmar que los IDs ya se verificaron | `kCanIdsConfirmed` | `false` | PROVISIONAL |
 | Puerto DIO del switch de atrás | `kBackSwitchDio` | `0` | PROVISIONAL |
 | El switch lee `false` al activarse | `kSwitchPressedIsLow` | `true` | PROVISIONAL |
-| Distancia a la que el TOF "ve" el brazo (mm) | `kTofDetectMm` | `60.0` | PROVISIONAL |
+| Distancia a la que el TOF "ve" el brazo (mm) | `kTofDetectMm` | `400.0` | PROVISIONAL |
 | Tiempo de muestreo del TOF (ms) | `kTofSampleMs` | `24.0` | SUGERIDO |
 | Invertir el líder (cambiar si con voltaje positivo el brazo **baja**) | `kLeaderInverted` | `false` | PROVISIONAL |
 | Seguidor opuesto al líder (cambiar si los motores **pelean**) | `kFollowerOpposesLeader` | `true` | PROVISIONAL |
@@ -297,6 +297,7 @@ Las banderas de sentido (`kLeaderInverted`, `kFollowerOpposesLeader`, `kEncoderI
 | Modo calibración (sin niveles, solo manual, sin kG) | `kCalibration` | `true` | Cambiar a `false` al terminar de calibrar |
 | Límites por ángulo también en calibración | `kEncoderLimitsInCalibration` | `true` | Solo con el offset del encoder ya medido |
 | Tiempo que el límite del TOF aguanta lecturas perdidas (s) | `kTofHoldSeconds` | `0.3` | SUGERIDO |
+| Ángulo máximo en el que el TOF cuenta como límite de abajo (°) | `kTofMaxAngleDeg` | `20.0` | SUGERIDO. Más arriba se ignora (`Brazo/TofIgnoradoPorAngulo`) |
 | Lectura cruda del encoder con el brazo abajo (offset, °) | `kEncoderOffsetDeg` | `0.0` | PROVISIONAL |
 | Reducción motor → brazo | `kMotorToArmReduction` | `100.0` | PROVISIONAL |
 | Nivel piso (°) | `kPositionFloorDeg` | `0` | PROVISIONAL |

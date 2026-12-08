@@ -299,7 +299,7 @@ public class ArmSubsystemTest {
     // solo se suelta tras kTofHoldSeconds seguidos sin ver el brazo
     @Test
     public void tofFlickerDoesNotReleaseLowerLimit() {
-        placeArmAt(ArmConstants.kPositionMidDeg);
+        placeArmAt(ArmConstants.kTofMaxAngleDeg / 2.0);
         assertFalse(SmartDashboard.getBoolean("Brazo/LimiteAbajoTOF", true));
         io.setLowerLimitOverride(true);
         runFor(kLoopSeconds);
@@ -791,7 +791,7 @@ public class ArmSubsystemTest {
     // TOF y switch de atras a la vez es imposible: falla de sensor, BREAK enclavado
     @Test
     public void bothLimitsGoToBreak() {
-        placeArmAt(ArmConstants.kPositionMidDeg);
+        placeArmAt(ArmConstants.kTofMaxAngleDeg / 2.0);
         arm.setManual(1.0);
         runFor(kLoopSeconds);
         io.setLowerLimitOverride(true);
@@ -805,6 +805,32 @@ public class ArmSubsystemTest {
         runFor(1.0);
         assertEquals(State.BREAK, arm.getState());
         assertEquals(0.0, io.getVolts(), kEpsilon);
+    }
+
+    // Con el brazo arriba el TOF no puede ver el brazo: si marca (garra o pieza enfrente) se
+    // ignora, no bloquea la bajada y junto con el switch de atras no manda a BREAK
+    @Test
+    public void tofIgnoredWhenArmIsUp() {
+        placeArmAt(ArmConstants.kPositionUpDeg);
+        io.setLowerLimitOverride(true);
+        io.setBackSwitchOverride(true);
+        runFor(1.0);
+        assertEquals(State.NEUTRAL, arm.getState());
+        assertFalse(SmartDashboard.getBoolean("Brazo/LimiteAbajoTOF", true));
+        assertTrue(SmartDashboard.getBoolean("Brazo/LimiteAbajoTOFCrudo", false));
+        assertTrue(SmartDashboard.getBoolean("Brazo/TofIgnoradoPorAngulo", false));
+        arm.setManual(-1.0);
+        runFor(2 * kLoopSeconds);
+        assertTrue(io.getVolts() < 0.0, "no bajo con el TOF ignorado: " + io.getVolts());
+        io.setLowerLimitOverride(null);
+        io.setBackSwitchOverride(null);
+    }
+
+    @Test
+    public void tofPlausibleOnlyNearBottomUnlessAngleLimitsIgnored() {
+        assertTrue(ArmSubsystem.isTofPlausible(false, ArmConstants.kTofMaxAngleDeg));
+        assertFalse(ArmSubsystem.isTofPlausible(false, ArmConstants.kTofMaxAngleDeg + 1.0));
+        assertTrue(ArmSubsystem.isTofPlausible(true, ArmConstants.kPositionUpDeg));
     }
 
     // --- Limites de voltaje (funcion estatica por la que pasa todo voltaje) ---

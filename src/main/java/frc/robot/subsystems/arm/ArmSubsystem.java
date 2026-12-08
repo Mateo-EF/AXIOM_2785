@@ -101,6 +101,7 @@ public class ArmSubsystem extends SubsystemBase {
     private boolean lowerLimit = false;
     // Lectura del TOF de este ciclo, sin filtrar (para ver el parpadeo en el dashboard)
     private boolean lowerLimitRaw = false;
+    private boolean tofIgnoredByAngle = false;
     private boolean backSwitch = false;
 
     // Robot real: el modo calibracion sale de Constants
@@ -168,6 +169,12 @@ public class ArmSubsystem extends SubsystemBase {
             return !tofConnected;
         }
         return angleDeg <= ArmConstants.kMinAngleDeg;
+    }
+
+    // El TOF solo puede ver el brazo cerca de abajo. Sin limites por angulo (encoder aun sin
+    // calibrar) no se puede juzgar con el angulo: se le cree siempre
+    public static boolean isTofPlausible(boolean ignoreAngleLimits, double angleDeg) {
+        return ignoreAngleLimits || angleDeg <= ArmConstants.kTofMaxAngleDeg;
     }
 
     // Angulo de cada nivel; NaN si el estado no es un nivel
@@ -283,7 +290,10 @@ public class ArmSubsystem extends SubsystemBase {
         }
         motorAngleDeg = rawMotorDeg + motorOffsetDeg;
         lowerLimitRaw = io.isLowerLimitDetected();
-        lowerLimit = lowerLimitFilter.calculate(lowerLimitRaw);
+        // El encoder manda: con el brazo arriba el TOF no puede estar viendo el brazo (ve la
+        // garra, la pieza u otra cosa), asi que esa lectura no cuenta como limite de abajo
+        tofIgnoredByAngle = lowerLimitRaw && !isTofPlausible(ignoreAngleLimits, angleDeg);
+        lowerLimit = lowerLimitFilter.calculate(lowerLimitRaw && !tofIgnoredByAngle);
         backSwitch = io.isBackSwitchPressed();
         tofRangeMm = io.getTofRangeMm();
         tofRangeValid = io.isTofRangeValid();
@@ -555,6 +565,7 @@ public class ArmSubsystem extends SubsystemBase {
         SmartDashboard.putNumber(kPrefix + "VoltiosSeguidor", followerVolts);
         SmartDashboard.putBoolean(kPrefix + "LimiteAbajoTOF", lowerLimit);
         SmartDashboard.putBoolean(kPrefix + "LimiteAbajoTOFCrudo", lowerLimitRaw);
+        SmartDashboard.putBoolean(kPrefix + "TofIgnoradoPorAngulo", tofIgnoredByAngle);
         SmartDashboard.putBoolean(kPrefix + "LimiteAtrasSwitch", backSwitch);
         SmartDashboard.putNumber(kPrefix + "TofRangoMm", tofRangeMm);
         SmartDashboard.putBoolean(kPrefix + "TofValido", tofRangeValid);
