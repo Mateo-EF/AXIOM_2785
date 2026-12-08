@@ -1,22 +1,26 @@
 # LamBot 3478 · Tank Challenge Template
 
-Template de robot FRC con chasis tank. Está hecho para que alumnos nuevos cambien valores, prueben y entiendan qué pasó.
+Template de robot FRC con chasis tank y brazo. Está hecho para que alumnos nuevos cambien valores, prueben y entiendan qué pasó.
 
-> **Estado:** el código compila y tiene pruebas automáticas. **Nada se ha probado en el robot físico.** Hasta que lo pruebes con supervisión, trata todo como no verificado.
+> **Estado:** el código compila y tiene pruebas automáticas. **Nada se ha probado en el robot físico.** Hasta que lo pruebes con supervisión, trata todo como no verificado. Los valores marcados **PROVISIONAL** hay que confirmarlos en el robot.
 
 ## 1. Qué es el reto y qué está resuelto
 
 **Resuelto:** el chasis. Manejo arcade, zona muerta, rampas, modo lento, brake y dos autónomos.
 
+**Implementado (sin probar en el robot):** el brazo. Dos Kraken X60 que llevan el brazo a tres niveles (A, B, Y) o a mano (Start + stick derecho). **Arranca en modo calibración** (`kCalibration = true`): solo funciona el manual hasta que termines la calibración. Ver la sección 10.
+
 **Por desarrollar:** `Subsistema1`. Está vacío a propósito. Lo diseñan ustedes cuando se publique el reto.
 
-El robot tiene 4 motores CIM, 2 por lado, con ToughBox Mini. No tiene encoders ni giroscopio.
+El chasis tiene 4 motores CIM, 2 por lado, con ToughBox Mini. No tiene encoders ni giroscopio.
 
 ## 2. Requisitos de instalación
 
 - WPILib 2026 (incluye Java 17 y Gradle).
-- Dependencias de CTRE ya incluidas en `vendordeps/`: Phoenix 5 y Phoenix 6. Talon SRX y Victor SPX usan Phoenix 5. Phoenix 5 pide tener Phoenix 6 instalado también.
-- Para ver datos: SmartDashboard o Shuffleboard (vienen con WPILib).
+- Dependencias ya incluidas en `vendordeps/`:
+  - CTRE Phoenix 5 y Phoenix 6. Talon SRX y Victor SPX (chasis) usan Phoenix 5. Los TalonFX y el CANcoder del brazo usan Phoenix 6. Phoenix 5 pide tener Phoenix 6 instalado también.
+  - PlayingWithFusion (`playingwithfusion2026.json`), para el sensor TOF del brazo.
+- Para ver datos: **Elastic** (lee NetworkTables). SmartDashboard o Shuffleboard también sirven.
 - Para conducir el robot: Driver Station. **Solo corre en Windows.**
 - Phoenix Tuner, para ver los controladores y sus CAN IDs.
 
@@ -24,8 +28,12 @@ El robot tiene 4 motores CIM, 2 por lado, con ToughBox Mini. No tiene encoders n
 
 Todo vive en `src/main/java/frc/robot/Constants.java`. Cambia un valor, guarda y prueba (simulación primero).
 
+Esta tabla es del chasis, los controles y los autos. Las constantes del brazo están en la sección 10.
+
 | Qué quieres cambiar | Clase anidada | Constante | Default | Etiqueta |
 |---|---|---|---|---|
+| Prender o apagar el chasis | `SubsystemFlags` | `kDriveEnabled` | `true` | DECIDIDO (ajustable) |
+| Prender o apagar el brazo | `SubsystemFlags` | `kArmEnabled` | `true` | DECIDIDO (ajustable) |
 | Tipo de controlador izquierdo principal | `DriveConstants` | `kLeftLeaderType` | `TALON_SRX` | PROVISIONAL |
 | Tipo de controlador izquierdo secundario | `DriveConstants` | `kLeftFollowerType` | `TALON_SRX` | PROVISIONAL |
 | Tipo de controlador derecho principal | `DriveConstants` | `kRightLeaderType` | `TALON_SRX` | PROVISIONAL |
@@ -44,11 +52,15 @@ Todo vive en `src/main/java/frc/robot/Constants.java`. Cambia un valor, guarda y
 | Rampa de avance (por segundo) | `DriveConstants` | `kForwardSlewRatePerSec` | `2.0` | SUGERIDO |
 | Rampa de giro (por segundo) | `DriveConstants` | `kTurnSlewRatePerSec` | `3.0` | SUGERIDO |
 | Sticks más finos a baja velocidad | `DriveConstants` | `kSquareInputs` | `true` | SUGERIDO |
-| Puerto USB del piloto | `OperatorConstants` | `kDriverControllerPort` | `0` | DECIDIDO (ajustable) |
-| Puerto USB del operador | `OperatorConstants` | `kOperatorControllerPort` | `1` | DECIDIDO (ajustable) |
+| Puerto USB del piloto (único control) | `OperatorConstants` | `kDriverControllerPort` | `0` | DECIDIDO (ajustable) |
 | Botón del modo lento | `OperatorConstants` | `kSlowModeButton` | `kLeftBumper` (LB) | SUGERIDO |
 | Invertir eje de avance | `OperatorConstants` | `kInvertForwardAxis` | `true` | SUGERIDO |
 | Invertir eje de giro | `OperatorConstants` | `kInvertTurnAxis` | `true` | SUGERIDO |
+| Botón del brazo al piso | `OperatorConstants` | `kArmFloorButton` | `kA` (A) | SUGERIDO |
+| Botón del brazo al nivel medio | `OperatorConstants` | `kArmMidButton` | `kB` (B) | SUGERIDO |
+| Botón del brazo arriba | `OperatorConstants` | `kArmUpButton` | `kY` (Y) | SUGERIDO |
+| Botón para entrar/salir del manual del brazo | `OperatorConstants` | `kArmManualButton` | `kStart` (Start) | SUGERIDO |
+| Invertir eje del stick del brazo | `OperatorConstants` | `kInvertArmAxis` | `true` | SUGERIDO |
 | Tiempo del auto de avance | `AutoConstants` | `kForwardSeconds` | `3.0` | DECIDIDO |
 | Potencia del auto de avance | `AutoConstants` | `kForwardPercent` | `0.40` | DECIDIDO |
 
@@ -64,16 +76,44 @@ Notas rápidas:
 - Con `kSquareInputs = true`, el modo lento a stick completo da 0.6² ≈ **36 %** de salida, no 60 %.
 - Si hay IDs repetidos o fuera de 0..62, el chasis real **se bloquea**: el código usa un chasis falso, reporta un error en el Driver Station y `Config/OK` queda en `false`. Corrige los IDs en `Constants.java`.
 - Si `kCanIdsConfirmed` es `false`, el código solo avisa en el Driver Station. Ponlo en `true` solo después de verificar los IDs en Phoenix Tuner.
+- El brazo sigue la misma regla con sus propios IDs (ver sección 10).
 - Los defaults de IDs, tipos e inversiones son provisionales. No son datos medidos del robot.
+
+### Banderas de subsistemas
+
+Hasta arriba de `Constants.java` está `SubsystemFlags`. Hay una bandera por mecanismo:
+
+| Bandera | Default | Qué hace en `false` |
+|---|---|---|
+| `kDriveEnabled` | `true` | El chasis usa una IO falsa: sus motores no se mueven |
+| `kArmEnabled` | `true` | El brazo usa una IO falsa: sus motores no se mueven |
+
+- Sirve para probar **un mecanismo a la vez**. Ejemplo, solo el brazo: `kDriveEnabled = false`, `kArmEnabled = true`.
+- Con una bandera en `false` sale un aviso en el Driver Station y `Config/OK` queda en `false`. En el dashboard se ve en `Config/ChasisHabilitado` y `Config/BrazoHabilitado`.
+- Los controles del mecanismo apagado no mueven nada, y lo que ves en el dashboard de ese mecanismo es del mecanismo falso, no del robot.
+- Cuando agreguen un subsistema nuevo (por ejemplo, un intake), se le agrega su bandera aquí mismo (`kIntakeEnabled`). Hay un comentario en el código que lo indica.
 
 ## 4. Controles de conducción
 
+**Un solo piloto controla todo el robot** con un único control Xbox (puerto 0). No hay operador.
+
 | Control | Qué hace |
 |---|---|
-| Piloto, stick izquierdo, eje Y (`leftY`) | Avanzar y retroceder |
-| Piloto, stick derecho, eje X (`rightX`) | Girar |
-| Piloto, bumper izquierdo (LB, `kSlowModeButton`) | Modo lento mientras lo mantienes |
-| Operador | Libre. Reservado para el mecanismo del reto |
+| Stick izquierdo, eje Y (`leftY`) | Avanzar y retroceder |
+| Stick derecho, eje X (`rightX`) | Girar (no gira mientras el brazo está en manual) |
+| Bumper izquierdo (LB, `kSlowModeButton`) | Modo lento mientras lo mantienes |
+| A (`kArmFloorButton`) | Brazo al piso (`kPositionFloorDeg`) |
+| B (`kArmMidButton`) | Brazo al nivel medio (`kPositionMidDeg`) |
+| Y (`kArmUpButton`) | Brazo arriba (`kPositionUpDeg`) |
+| Start (`kArmManualButton`) | Entra al manual del brazo. Apriétalo otra vez para salir. Al salir, el brazo se queda donde está |
+| Stick derecho, eje Y (`rightY`), solo en manual | Brazo a mano: stick arriba sube, stick abajo baja |
+
+Brazo:
+
+- A, B y Y son **un toque = un pedido**. El brazo decide si lo acepta (reglas en la sección 10). Se puede ir de un nivel a otro sin pasar por el piso.
+- **Mientras el brazo está en manual, el chasis no gira**: el stick derecho es solo del brazo. El avance con el stick izquierdo sí sigue funcionando.
+- **En modo calibración (`kCalibration = true`), A, B y Y no hacen nada.** Solo funciona el manual. Así viene de fábrica.
+- Los botones del brazo **solo funcionan en teleoperado**.
 
 Si algo va o gira al revés, diagnostica así:
 
@@ -100,6 +140,8 @@ Elige el auto en el dashboard, en `Autonomo/Selector`.
 
 ### Qué verás en el dashboard
 
+Todas estas claves se ven en **Elastic** (o en SmartDashboard/Shuffleboard): el código las publica en NetworkTables.
+
 | Clave | Qué muestra |
 |---|---|
 | `Autonomo/Selector` | Selector de autónomo |
@@ -109,9 +151,10 @@ Elige el auto en el dashboard, en `Autonomo/Selector`.
 | `Drive/DemandaIzquierda` | Salida pedida al lado izquierdo (-1 a 1) |
 | `Drive/DemandaDerecha` | Salida pedida al lado derecho (-1 a 1) |
 | `Drive/ModoLento` | `true` si el modo lento está activo |
-| `Config/OK` | `false` si hay IDs repetidos o fuera de rango (chasis bloqueado) o sin confirmar (solo aviso) |
-
-La compatibilidad con **Elastic** está **pendiente de comprobación manual**. Usa SmartDashboard o Shuffleboard mientras tanto.
+| `Config/OK` | `false` si hay algún problema en el chasis o el brazo: IDs repetidos o fuera de rango (bloquea ese mecanismo), IDs sin confirmar, brazo en calibración o un subsistema apagado (solo aviso) |
+| `Config/ChasisHabilitado` | Valor de `kDriveEnabled` |
+| `Config/BrazoHabilitado` | Valor de `kArmEnabled` |
+| `Brazo/...` | Ver la tabla de la sección 10 |
 
 ## 7. Simulación, build y tests
 
@@ -129,15 +172,17 @@ Corre estos comandos en la raíz del proyecto. En Windows usa `gradlew.bat` en v
 Checklist en simulación:
 
 - [ ] Abre `simulateJava` y activa el Driver Station simulado.
-- [ ] Revisa que el piloto esté en el puerto 0 y el operador en el 1. El operador no mueve nada.
+- [ ] Revisa que el control del piloto esté en el puerto 0 (es el único).
 - [ ] Ve `Drive/DemandaIzquierda` y `Drive/DemandaDerecha` mientras mueves el stick.
 - [ ] Elige "No hacer nada" en autónomo: las demandas se quedan en 0.
 - [ ] Elige "Avanzar 3 segundos": ves 0.40 en ambos lados durante 3 s y luego 0.
 - [ ] Revisa `Alianza/Efectiva` y `Alianza/Fuente`.
+- [ ] En teleop, aprieta Start: `Brazo/Estado` pasa a `MANUAL`. Mueve el stick derecho y mira `Brazo/AnguloDeg` y `Brazo/Mecanismo`. Aprieta Start otra vez para salir.
+- [ ] Con `kCalibration = true`, A, B y Y no cambian `Brazo/Estado`.
 
 ## 8. Checklist de primera puesta en marcha
 
-Hazla con el robot **en bloques**, con las ruedas sin tocar el piso.
+Hazla con el robot **en bloques**, con las ruedas sin tocar el piso. Esta lista es del chasis; el brazo tiene su propio procedimiento en la sección 10.
 
 **Antes de encender**
 
@@ -145,7 +190,7 @@ Hazla con el robot **en bloques**, con las ruedas sin tocar el piso.
 - [ ] Confirma los 4 CAN IDs en Phoenix Tuner. Ninguno repetido.
 - [ ] Confirma qué motores van en el lado izquierdo y cuáles en el derecho.
 - [ ] Revisa batería, breaker, conectores y cables.
-- [ ] Conecta los controles Xbox en los puertos definidos.
+- [ ] Conecta el control Xbox del piloto en el puerto 0 (es el único).
 - [ ] Despeja el área. Una persona tiene la tarea de deshabilitar el robot.
 
 **Pruebas**
@@ -163,35 +208,234 @@ El brake no es un freno mecánico. No garantiza una parada inmediata.
 
 ## 9. Dónde implementar `Subsistema1`
 
-Archivo: `src/main/java/frc/robot/subsystems/Subsistema1.java`. Tiene una lista de TODOs numerados. En orden:
+Archivo: `src/main/java/frc/robot/subsystems/Subsistema1.java`. Sigue vacío: es para el reto. Tiene una lista de TODOs numerados. En orden:
 
 1. Define el hardware del mecanismo.
 2. Crea `Constants.Subsistema1Constants` con los IDs y valores.
-3. Crea una capa IO, igual que `subsystems/drive/`.
+3. Crea una capa IO, igual que `subsystems/drive/` o `subsystems/arm/`.
 4. Escribe métodos y comandos. Cada comando termina con `finallyDo(stop)`.
-5. Pon los botones del operador en `RobotContainer.java`, en el bloque `// TODO (reto)`.
-6. Prueba el mecanismo sin interferir con el chasis.
+5. Agrega su bandera en `SubsystemFlags` (ver sección 3).
+6. Pon sus botones en el control del piloto, en `RobotContainer.java`. Usa botones que no estén ocupados (tabla de la sección 4).
+7. Prueba el mecanismo sin interferir con el chasis ni con el brazo.
 
 ### Mapa del código
 
 ```
 src/main/java/frc/robot/
-  Constants.java            <- aquí cambias valores
+  Constants.java            <- aquí cambias valores (SubsystemFlags hasta arriba)
   RobotContainer.java       <- controles, selector de autos, bloqueo por IDs inválidos
   Robot.java
   commands/Autos.java       <- los dos autónomos
   subsystems/Subsistema1.java
   subsystems/drive/         <- chasis (DriveSubsystem + IO real y simulado)
+  subsystems/arm/           <- brazo (ArmSubsystem + ArmIO, ArmIOHardware real y ArmIOSim simulado)
   util/AllianceSelector.java
-src/test/java/frc/robot/    <- pruebas automáticas
+src/test/java/frc/robot/    <- pruebas automáticas (ArmSubsystemTest prueba la lógica del brazo)
 ```
 
-## 10. Limitaciones conocidas
+## 10. Brazo
 
-- Sin encoders ni giroscopio. No hay odometría, distancias en metros ni control de rumbo.
+Archivos en `src/main/java/frc/robot/subsystems/arm/`, con la misma capa IO que el chasis:
+
+| Archivo | Qué hace |
+|---|---|
+| `ArmSubsystem.java` | La lógica: estados, reglas, seguridades y control. Todo voltaje pasa por una sola función de límites |
+| `ArmIO.java` | Interfaz: lo que la lógica le puede pedir al hardware |
+| `ArmIOHardware.java` | El hardware real: 2 TalonFX y CANcoder (Phoenix 6), el TOF (PlayingWithFusion) y el switch de atrás. Aquí viven límites de corriente, tope de voltaje y brake |
+| `ArmIOSim.java` | Brazo falso para simulación y pruebas |
+
+### Qué tiene
+
+- **2 Kraken X60** (TalonFX): líder **ID 20**, seguidor **ID 21**, en el bus `"rio"`. El seguidor copia lo que hace el líder: el código solo le manda voltaje al líder. Si gira opuesto o igual al líder lo decide `kFollowerOpposesLeader`.
+- **Reducción:** `kMotorToArmReduction = 100` (el motor da 100 vueltas por cada vuelta del brazo). Es **provisional**.
+- **Encoder (fuente de verdad):** WCP ThroughBore con CANcoder (**ID 22**) en el eje final del pivote. Gira 1:1 con el brazo y es absoluto: sabe el ángulo aunque se apague el robot.
+- **Límite de abajo (adelante):** sensor **TOF de PlayingWithFusion** (**ID 0**). Los TOF tienen su propio espacio de IDs CAN: no chocan con los TalonFX ni el CANcoder. "Detecta el brazo" = lectura válida y rango ≤ `kTofDetectMm` (60 mm). Si no ve nada, la lectura sale inválida y cuenta como **no detectado** (eso no es falla).
+- **Límite de atrás (arriba):** **limit switch magnético** al roboRIO, en DIO 0.
+- Motores en **brake**: en neutro el brazo no cae libre por su peso. El brake no es un freno mecánico.
+
+**Por qué el encoder y no el motor:** la reducción tiene mucho juego (backlash). El ángulo que da el rotor del motor no es el ángulo real del brazo. Por eso el control usa el CANcoder del pivote, y el rotor solo se publica como referencia (`Brazo/AnguloMotoresDeg`). La diferencia entre los dos se ve en `Brazo/HolguraDeg`.
+
+Convenciones: ángulo en grados, **positivo = subir** (hacia atrás). **0 = brazo abajo/adelante**, donde el TOF lo detecta. Voltaje positivo = subir. El ángulo es `lectura cruda del encoder − kEncoderOffsetDeg`, envuelto a -180..180.
+
+### Constantes del brazo (`ArmConstants`)
+
+Las banderas de sentido (`kLeaderInverted`, `kFollowerOpposesLeader`, `kEncoderInverted`, `kSwitchPressedIsLow`) están juntas en un solo bloque de `Constants.java`.
+
+| Qué es | Constante | Default | Etiqueta |
+|---|---|---|---|
+| CAN ID del Kraken líder | `kLeaderMotorId` | `20` | PROVISIONAL |
+| CAN ID del Kraken seguidor | `kFollowerMotorId` | `21` | PROVISIONAL |
+| CAN ID del CANcoder | `kEncoderId` | `22` | PROVISIONAL |
+| ID del TOF (espacio de IDs propio) | `kTofId` | `0` | PROVISIONAL |
+| Bus CAN del brazo | `kCanBus` | `"rio"` | PROVISIONAL |
+| Confirmar que los IDs ya se verificaron | `kCanIdsConfirmed` | `false` | PROVISIONAL |
+| Puerto DIO del switch de atrás | `kBackSwitchDio` | `0` | PROVISIONAL |
+| El switch lee `false` al activarse | `kSwitchPressedIsLow` | `true` | PROVISIONAL |
+| Distancia a la que el TOF "ve" el brazo (mm) | `kTofDetectMm` | `60.0` | PROVISIONAL |
+| Tiempo de muestreo del TOF (ms) | `kTofSampleMs` | `24.0` | SUGERIDO |
+| Invertir el líder (cambiar si con voltaje positivo el brazo **baja**) | `kLeaderInverted` | `false` | PROVISIONAL |
+| Seguidor opuesto al líder (cambiar si los motores **pelean**) | `kFollowerOpposesLeader` | `true` | PROVISIONAL |
+| Invertir el encoder (cambiar si al subir el ángulo **baja**) | `kEncoderInverted` | `false` | PROVISIONAL |
+| Modo calibración (sin niveles, solo manual, sin kG) | `kCalibration` | `true` | Cambiar a `false` al terminar de calibrar |
+| Lectura cruda del encoder con el brazo abajo (offset, °) | `kEncoderOffsetDeg` | `0.0` | PROVISIONAL |
+| Reducción motor → brazo | `kMotorToArmReduction` | `100.0` | PROVISIONAL |
+| Nivel piso (°) | `kPositionFloorDeg` | `0` | PROVISIONAL |
+| Nivel medio (°) | `kPositionMidDeg` | `45` | PROVISIONAL |
+| Nivel arriba (°) | `kPositionUpDeg` | `90` | PROVISIONAL |
+| Ángulo mínimo y máximo permitidos (°) | `kMinAngleDeg` / `kMaxAngleDeg` | `0` / `95` | PROVISIONAL |
+| Error máximo para decir "en meta" (°) | `kToleranceDeg` | `1.5` | SUGERIDO |
+| Margen para decir "brazo en 0" (°) | `kAtZeroToleranceDeg` | `2.0` | SUGERIDO |
+| PID: kP (V por grado de error) / kI / kD | `kP` / `kI` / `kD` | `0.10` / `0` / `0` | SUGERIDO |
+| Feedforward: kG (V para sostener el peso) | `kG` | `0.30` | SUGERIDO |
+| Feedforward: kS (V para vencer fricción) | `kS` | `0.0` | SUGERIDO |
+| Feedforward: kV (V por °/s) | `kV` | `0.033` | SUGERIDO |
+| Ángulo real vs horizontal cuando el brazo marca 0 (°) | `kHorizontalOffsetDeg` | `0.0` | PROVISIONAL |
+| Velocidad / aceleración máxima en niveles (°/s, °/s²) | `kMaxVelDegPerSec` / `kMaxAccelDegPerSecSq` | `60` / `120` | SUGERIDO |
+| Tope de voltaje del brazo (código y TalonFX) | `kMaxVolts` | `4.0` | SUGERIDO |
+| Voltaje a stick completo en manual | `kManualMaxVolts` | `3.0` | SUGERIDO |
+| Zona muerta del stick en manual | `kManualDeadband` | `0.1` | SUGERIDO |
+| Límite de corriente (stator / supply, A) | `kStatorCurrentLimitAmps` / `kSupplyCurrentLimitAmps` | `40` / `30` | SUGERIDO |
+| Atasco: corriente mínima (A) | `kJamCurrentAmps` | `35` | SUGERIDO |
+| Atasco: velocidad máxima para decir "no se mueve" (°/s) | `kJamMaxVelDegPerSec` | `2` | SUGERIDO |
+| Atasco: voltaje mínimo pedido (V) | `kJamMinVolts` | `1` | SUGERIDO |
+| Atasco: tiempo sostenido (s) | `kJamSeconds` | `1` | SUGERIDO |
+| Bajada tras atasco: velocidad (°/s) | `kFaultDescendDegPerSec` | `5` | SUGERIDO |
+| Bajada tras atasco: tope de voltaje (V) | `kFaultMaxVolts` | `1.5` | SUGERIDO |
+| Bajada tras atasco: tiempo máximo (s) | `kFaultDescendTimeoutSec` | `25` | SUGERIDO |
+| Simulación: márgenes del TOF, switch y tope | `kSimTofDetectDeg` / `kSimBackSwitchMarginDeg` / `kSimHardStopMarginDeg` | `0.5` / `2` / `3` | Solo simulación |
+
+**De dónde sale kV:** 12 V divididos entre la velocidad libre del brazo. Un Kraken X60 gira libre a unas 6000 rpm; con 100:1 el brazo daría unas 60 rpm, o sea 360 °/s (1 rpm = 6 °/s). 12 / 360 ≈ **0.033**. Es un valor calculado, no medido.
+
+Reglas de IDs del brazo:
+
+- Si alguno de los IDs de TalonFX o CANcoder (20, 21, 22) está fuera de 0..62 o se repite entre ellos, o si `kTofId` está fuera de 0..62, el brazo **se bloquea** (usa un brazo falso), sale un error en el Driver Station y `Config/OK` queda en `false`.
+- Si `kCanIdsConfirmed` es `false` o `kCalibration` es `true`, solo avisa (y `Config/OK` también queda en `false`).
+
+### Estados
+
+| Estado | Qué hace el motor | Cómo sale |
+|---|---|---|
+| `NEUTRAL` | Calibrado: **sostiene el ángulo donde quedó**. En calibración: motor en neutro con brake, sin control | A/B/Y → nivel (si se acepta). Start → `MANUAL` |
+| `FLOOR` | Va a `kPositionFloorDeg` con perfil trapezoidal y se queda sosteniendo | Otro nivel, Start, o falla → `BREAK` |
+| `MID` | Igual, a `kPositionMidDeg` | Igual |
+| `UP` | Igual, a `kPositionUpDeg` | Igual |
+| `MANUAL` | Voltaje = stick al cuadrado × `kManualMaxVolts`, más kG si no está en calibración | Start otra vez → `NEUTRAL`, sosteniendo donde quedó |
+| `BREAK` | Falla. Rechaza todo. Tras un atasco (calibrado) baja lento; si no, motor en neutro | **Solo deshabilitando y volviendo a habilitar** |
+
+Palabras que vas a ver:
+
+- **Perfil trapezoidal:** en vez de saltar de golpe a la meta, el brazo acelera, va a velocidad constante y frena. Lo limitan `kMaxVelDegPerSec` y `kMaxAccelDegPerSecSq`.
+- **PID:** corrige según el error (meta menos ángulo). **kP** es cuántos voltios pone por cada grado de error. Con `kP = 0.10`, 10° de error dan 1 V.
+- **Feedforward:** voltaje que se sabe de antemano que hace falta, sin esperar a que haya error.
+- **kG:** el voltaje que sostiene el peso del brazo. Se multiplica por el coseno del ángulo respecto a la horizontal: es máximo con el brazo horizontal y 0 con el brazo vertical.
+- **Offset:** la lectura cruda del encoder con el brazo abajo. El código la resta para que el brazo abajo marque 0.
+- **Holgura (backlash):** el juego de la reducción. El motor puede girar un poco sin que el brazo se mueva.
+
+### Reglas y seguridades
+
+1. **Modo calibración** (`kCalibration = true`): A, B y Y se rechazan. Solo funciona el manual, sin kG. **En calibración no hay límites por ángulo: solo el TOF y el switch de atrás detienen el brazo.**
+2. Deshabilitado o en `BREAK`: se ignora todo pedido.
+3. Los niveles se pueden pedir desde cualquier posición. Toda meta queda dentro de `kMinAngleDeg`..`kMaxAngleDeg`.
+4. Todo voltaje pasa por una sola función de límites, en todos los estados:
+   - Tope de ±`kMaxVolts` (4 V). El TalonFX tiene el mismo tope por su cuenta.
+   - **Bajar bloqueado:** el TOF detecta el brazo, o (calibrado) el ángulo está en `kMinAngleDeg` o menos.
+   - **Subir bloqueado:** el switch de atrás está activo, o (calibrado) el ángulo está en `kMaxAngleDeg` o más.
+5. **TOF desconectado** (`Brazo/TofConectado` en `false`): no manda a `BREAK`, porque fuera de calibración el encoder sigue protegiendo. Sale un aviso en el Driver Station. **En calibración se bloquea bajar en manual**: sin TOF y sin ángulo calibrado no hay límite de abajo.
+6. **Fallas que mandan a `BREAK`:**
+   - **Atasco:** el brazo debería estar moviéndose (stick en manual, o lejos de su meta) y además hay corriente ≥ `kJamCurrentAmps`, velocidad < `kJamMaxVelDegPerSec` y voltaje pedido ≥ `kJamMinVolts`, todo junto durante `kJamSeconds`. Calibrado: cancela la meta y **baja lento** (`kFaultDescendDegPerSec`, tope `kFaultMaxVolts`) hasta llegar a 0 o hasta `kFaultDescendTimeoutSec`; luego motor en neutro. En calibración: solo apaga el motor.
+   - **Encoder sin lectura:** motor en neutro de inmediato.
+   - **TOF y switch de atrás activos a la vez:** es imposible físicamente, así que es un problema de cableado o de sensor. Motor en neutro de inmediato.
+7. Deshabilitado = motor en neutro. Al volver a habilitar, el brazo sostiene el ángulo donde está (calibrado).
+8. Límites de corriente, tope de voltaje y brake viven **dentro del TalonFX** y siguen activos aunque el código se trabe. Los límites por ángulo, TOF, switch y atasco los aplica el código y **necesitan que el loop siga corriendo**.
+9. Si la configuración de algún TalonFX o del CANcoder no se aplica, sale un error en el Driver Station y el brazo **no se mueve hasta reiniciar el código**.
+
+**Cómo salir de `BREAK`:** deshabilita y vuelve a habilitar. Antes, mira la causa: `Brazo/Atasco`, `Brazo/EncoderOK`, `Brazo/LimiteAbajoTOF` y `Brazo/LimiteAtrasSwitch`. Si la causa sigue, el brazo vuelve a `BREAK` en cuanto habilitas. Arregla la causa primero.
+
+### Qué verás en Elastic
+
+Todas las claves del brazo empiezan con `Brazo/`. Las más importantes están en negrita.
+
+| Clave | Qué muestra |
+|---|---|
+| `Brazo/Estado` | `NEUTRAL`, `FLOOR`, `MID`, `UP`, `MANUAL` o `BREAK` |
+| `Brazo/Calibracion` | `true` si está en modo calibración (sin niveles) |
+| **`Brazo/AnguloDeg`** | **Ángulo del brazo según el encoder (crudo menos offset). 0 = abajo, positivo = arriba** |
+| `Brazo/EncoderCrudoDeg` | Lectura cruda del encoder, sin offset (-180 a 180). De aquí sale `kEncoderOffsetDeg` |
+| `Brazo/AnguloMotoresDeg` | Ángulo según el rotor del motor. Arranca igual a `AnguloDeg` al prender. Solo referencia |
+| `Brazo/HolguraDeg` | `AnguloMotoresDeg` menos `AnguloDeg`: cuánto juego (backlash) hay |
+| **`Brazo/MetaDeg`** | **A dónde quiere llegar: el nivel pedido o el ángulo que está sosteniendo** |
+| `Brazo/SetpointDeg` | Dónde va el perfil trapezoidal en este momento, camino a la meta |
+| **`Brazo/ErrorDeg`** | **`MetaDeg` menos `AnguloDeg`. Positivo = le falta subir** |
+| **`Brazo/EnMeta`** | **`true` si hay un nivel pedido y el error es de `kToleranceDeg` o menos** |
+| `Brazo/VelocidadDegPorSeg` | Velocidad del brazo según el encoder (°/s) |
+| `Brazo/Voltios` | Voltaje que el código manda al líder, ya con todos los límites |
+| `Brazo/VoltiosLider` / `Brazo/VoltiosSeguidor` | Voltaje que de verdad aplica cada motor |
+| `Brazo/CorrienteLider` / `Brazo/CorrienteSeguidor` | Corriente de cada motor en A. Si las dos suben y el brazo no se mueve, **los motores pelean** |
+| `Brazo/VelocidadLiderRps` / `Brazo/VelocidadSeguidorRps` | Velocidad del rotor de cada motor (vueltas/s). Montados espejeados, deben ser **espejo** (mismo número, signo contrario) |
+| `Brazo/LimiteAbajoTOF` | `true` si el TOF detecta el brazo (límite de abajo) |
+| `Brazo/TofRangoMm` | Distancia que mide el TOF en mm |
+| `Brazo/TofValido` | `true` si la lectura del TOF es válida. Sin nada enfrente sale `false`, y eso es normal |
+| `Brazo/TofConectado` | `false` si el TOF no responde |
+| `Brazo/LimiteAtrasSwitch` | `true` con el switch magnético de atrás activo |
+| `Brazo/EncoderOK` | `false` si el encoder no responde (manda a `BREAK`) |
+| `Brazo/Atasco` | `true` si se detectó un atasco. Se borra al deshabilitar |
+| `Brazo/SubirBloqueado` | `true` si ahorita no se permite voltaje hacia arriba |
+| `Brazo/BajarBloqueado` | `true` si ahorita no se permite voltaje hacia abajo |
+| `Brazo/Mecanismo` | Dibujo del brazo (Mechanism2d) |
+| `Brazo/Config/LiderInvertido` | Valor de `kLeaderInverted` |
+| `Brazo/Config/SeguidorOpuesto` | Valor de `kFollowerOpposesLeader` |
+| `Brazo/Config/EncoderInvertido` | Valor de `kEncoderInverted` |
+| `Brazo/Config/SwitchActivoEnBajo` | Valor de `kSwitchPressedIsLow` |
+| `Brazo/Config/OffsetEncoderDeg` | Valor de `kEncoderOffsetDeg` |
+
+Las claves `Brazo/Config/...` se publican una vez al arrancar. Sirven para confirmar que el robot tiene el código que crees, después de cambiar una bandera y hacer deploy.
+
+### Procedimiento de calibración
+
+El brazo **arranca en modo calibración** (`kCalibration = true`). Sigue los pasos **en orden**. Cambia un solo valor a la vez, haz deploy y anota qué pasó.
+
+**Seguridad, siempre:**
+
+- **Nadie cerca del brazo** mientras el robot está habilitado. Manos fuera de cadenas y engranes.
+- La primera prueba, con el brazo **libre de obstáculos** y el robot en bloques.
+- Una persona tiene la tarea de **deshabilitar** el robot, con la mano en el botón.
+- En calibración **no hay límites por ángulo**: solo el TOF y el switch de atrás detienen el brazo. Mueve el stick poco.
+
+1. **Confirma los IDs.** En Phoenix Tuner revisa: Kraken líder ID 20, seguidor ID 21, CANcoder ID 22, y en qué bus están (`kCanBus`). Revisa que `Brazo/TofConectado` marque `true` (si no, revisa el ID del TOF, `kTofId`, y su cable). Corrige lo que no coincida en `Constants.java` y luego cambia `kCanIdsConfirmed` a `true`.
+2. **Sentido del encoder (robot DESHABILITADO).** Mueve el brazo **a mano**, despacio. Con la reducción y el brake puede costar trabajo: no lo fuerces. Al **subir**, `Brazo/AnguloDeg` (y `Brazo/EncoderCrudoDeg`) debe **subir**. Si baja, cambia `kEncoderInverted`.
+3. **Límites (robot DESHABILITADO).**
+   - Lleva el brazo abajo: `Brazo/LimiteAbajoTOF` debe pasar a `true` y `Brazo/TofRangoMm` debe bajar. Si el brazo ya está abajo y no se activa, mira cuánto marca `Brazo/TofRangoMm` y ajusta `kTofDetectMm` a un poco más que ese valor. Si se activa demasiado pronto, bájalo.
+   - Lleva el brazo atrás: `Brazo/LimiteAtrasSwitch` debe pasar a `true`. Si está al revés (`true` sin el imán y `false` con el imán), cambia `kSwitchPressedIsLow`.
+4. **Sentido de los motores (robot habilitado, en teleop).** Aprieta **Start** y mueve el stick derecho **poco** hacia arriba.
+   - Si el brazo **baja** al pedir subir: deshabilita y cambia `kLeaderInverted`.
+   - Si el brazo **no se mueve** y suben `Brazo/CorrienteLider` y `Brazo/CorrienteSeguidor`, o si `Brazo/VelocidadLiderRps` y `Brazo/VelocidadSeguidorRps` no son espejo: **los motores pelean**. **Deshabilita YA** y cambia `kFollowerOpposesLeader`.
+   - Con el sentido correcto, confirma que al activarse `LimiteAtrasSwitch` ya no sube y al activarse `LimiteAbajoTOF` ya no baja (`Brazo/SubirBloqueado` / `Brazo/BajarBloqueado` en `true`).
+5. **Offset (el 0 del brazo).** Pon el brazo abajo, donde lo detecta el TOF. Lee `Brazo/EncoderCrudoDeg` y escribe ese valor en `kEncoderOffsetDeg`. Haz deploy: con el brazo abajo, `Brazo/AnguloDeg` debe marcar **0** (±1°) y `Brazo/Config/OffsetEncoderDeg` debe mostrar tu valor.
+6. **Ángulos reales.** En manual, lleva el brazo a cada nivel real (medio y arriba) y lee `Brazo/AnguloDeg`. Escríbelos en `kPositionMidDeg` y `kPositionUpDeg`. Llévalo también lo más atrás que pueda ir con seguridad y escribe un poco menos de ese ángulo en `kMaxAngleDeg`. Los niveles deben quedar en orden y dentro de `kMinAngleDeg`..`kMaxAngleDeg`. Si puedes, mide también qué ángulo hace el brazo con la horizontal cuando marca 0 y escríbelo en `kHorizontalOffsetDeg` (negativo si apunta debajo de la horizontal).
+7. **Sal de calibración y ajusta kG y kP.**
+   - Pon `kCalibration = false` y haz deploy. `Brazo/Calibracion` debe marcar `false`. Desde aquí el brazo sostiene su peso, acepta A/B/Y y respeta los límites por ángulo.
+   - **kG primero.** Pon `kP` en 0 por un momento. Con el manual sube el brazo cerca de horizontal y sal del manual con Start. Si el brazo cae, sube `kG`. Si sube solo, bájalo. Busca el valor que **lo sostiene sin subir ni caer**.
+   - **Luego kP.** Regresa `kP` a 0.10. Pide el nivel medio (B). Sube `kP` poco a poco hasta que **llegue sin oscilar** (`Brazo/EnMeta` en `true`, `Brazo/ErrorDeg` cerca de 0).
+   - **kD solo si oscila.** Empieza muy chico. **kI casi nunca.**
+   - Prueba un nivel a la vez, **siempre con una mano en el botón de deshabilitar**.
+
+### Preguntas abiertas para el alumno
+
+- **Reducción real:** ¿de verdad es 100:1? Cambia `AnguloMotoresDeg`, `HolguraDeg` y kV.
+- **Niveles reales:** ¿cuántos grados son de verdad el nivel medio y arriba?
+- **Ángulo vs horizontal:** ¿qué ángulo real hace el brazo con la horizontal cuando marca 0? Es `kHorizontalOffsetDeg`.
+- **Bus CAN:** ¿el brazo va en el bus del roboRIO (`"rio"`) o en un CANivore?
+
+## 11. Limitaciones conocidas
+
+- Sin encoders ni giroscopio en el chasis. No hay odometría, distancias en metros ni control de rumbo.
 - Tiempo no es distancia. El auto de 3 s al 40 % cambia con batería, piso y peso.
-- La reducción de la caja no se conoce. No hace falta para este modo.
+- La reducción de la caja del chasis no se conoce. No hace falta para este modo.
 - Los CAN IDs, tipos de controlador e inversiones son provisionales hasta confirmarlos en el robot.
+- La reducción del brazo tiene mucho juego. El rotor del motor no sirve para saber el ángulo; el brazo depende del CANcoder.
+- La detección de atasco del brazo es **por corriente**, con umbrales provisionales (`kJam...`). Puede dispararse de más o no dispararse. Hay que ajustarla en el robot.
+- El brazo no tiene corte por temperatura. Lo protegen los límites de corriente y la detección de atasco.
+- Los valores de PID y feedforward del brazo son **calculados y sin probar**. Hay que ajustarlos con el procedimiento de la sección 10.
+- Los límites por ángulo, TOF, switch y atasco del brazo los aplica el código: si el loop se traba, solo quedan los límites del TalonFX (corriente, voltaje, brake).
 - La simulación y los tests no sustituyen la prueba física supervisada.
-- Compatibilidad con Elastic: pendiente de comprobación manual.
 - Ninguna configuración de software sustituye las medidas de seguridad eléctrica y mecánica.

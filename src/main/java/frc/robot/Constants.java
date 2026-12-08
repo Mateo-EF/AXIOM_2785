@@ -16,6 +16,30 @@ public final class Constants {
 
     private Constants() {}
 
+    // Interruptores por subsistema: false = ese mecanismo no usa su hardware real (corre con
+    // una IO falsa y sus motores no se mueven). Sirve para probar un mecanismo a la vez o
+    // cuando otro no esta armado/cableado. Los botones siguen existiendo, pero no hacen nada
+    public static final class SubsystemFlags {
+
+        private SubsystemFlags() {}
+
+        public static final boolean kDriveEnabled = true;   // chasis
+        public static final boolean kArmEnabled = true;     // brazo
+        // Subsistema nuevo (p. ej. intake): agrega aqui kIntakeEnabled y su aviso en validate()
+
+        // Avisos para el Driver Station: un mecanismo apagado no debe pasar desapercibido
+        public static List<String> validate() {
+            List<String> problems = new ArrayList<>();
+            if (!kDriveEnabled) {
+                problems.add("Chasis apagado por bandera (SubsystemFlags.kDriveEnabled = false)");
+            }
+            if (!kArmEnabled) {
+                problems.add("Brazo apagado por bandera (SubsystemFlags.kArmEnabled = false)");
+            }
+            return problems;
+        }
+    }
+
     public static final class DriveConstants {
 
         private DriveConstants() {}
@@ -95,12 +119,147 @@ public final class Constants {
         }
     }
 
+    public static final class ArmConstants {
+
+        private ArmConstants() {}
+
+        // Dos Kraken X60 (TalonFX, Phoenix 6): el lider recibe las ordenes y el seguidor lo copia  [PROVISIONAL]
+        public static final int kLeaderMotorId = 20;
+        public static final int kFollowerMotorId = 21;   // [PROVISIONAL]
+        // CANcoder del ThroughBore en el eje del pivote (1:1 con el brazo): fuente de verdad  [PROVISIONAL]
+        public static final int kEncoderId = 22;
+        // TOF de PlayingWithFusion: sus IDs son aparte, no chocan con TalonFX/CANcoder  [PROVISIONAL]
+        public static final int kTofId = 0;
+        // "rio" = bus CAN del roboRIO; si va en un CANivore, aqui va su nombre  [PROVISIONAL]
+        public static final String kCanBus = "rio";
+        // Cambiar a true despues de verificar los IDs en Phoenix Tuner y en el TOF  [PROVISIONAL]
+        public static final boolean kCanIdsConfirmed = false;
+
+        // Limit switch magnetico de atras (arriba) al roboRIO: bloquea subir  [PROVISIONAL]
+        public static final int kBackSwitchDio = 0;
+
+        // TOF (limite de abajo): detecta el brazo si la lectura es valida y menor a esto  [PROVISIONAL]
+        public static final double kTofDetectMm = 60.0;
+        // Tiempo de muestreo del TOF en ms (modo Short)  [SUGERIDO]
+        public static final double kTofSampleMs = 24.0;
+
+        // ----- Banderas de sentido: se ajustan al calibrar (ver README) -----
+        // Cambiar si con voltaje positivo el brazo BAJA  [PROVISIONAL]
+        public static final boolean kLeaderInverted = false;
+        // Cambiar si los dos motores PELEAN (corriente alta sin moverse)  [PROVISIONAL]
+        public static final boolean kFollowerOpposesLeader = true;
+        // Cambiar si al subir el brazo el angulo BAJA  [PROVISIONAL]
+        public static final boolean kEncoderInverted = false;
+        // True si el DIO lee false al activarse el switch  [PROVISIONAL]
+        public static final boolean kSwitchPressedIsLow = true;
+
+        // True mientras se calibra: sin niveles, solo manual y sin kG. Cambiar a false al terminar
+        public static final boolean kCalibration = true;
+        // Lectura cruda del encoder (grados) con el brazo abajo, donde lo detecta el TOF  [PROVISIONAL]
+        public static final double kEncoderOffsetDeg = 0.0;
+
+        // Reduccion motor -> brazo. Tiene backlash: el rotor solo se usa como referencia  [PROVISIONAL]
+        public static final double kMotorToArmReduction = 100.0;
+
+        // Niveles en grados (positivo = subir): A = piso, B = medio, Y = arriba  [PROVISIONAL]
+        public static final double kPositionFloorDeg = 0.0;
+        public static final double kPositionMidDeg = 45.0;   // [PROVISIONAL]
+        public static final double kPositionUpDeg = 90.0;    // [PROVISIONAL]
+        // Rango permitido del brazo: nunca debajo del piso ni arriba del maximo  [PROVISIONAL]
+        public static final double kMinAngleDeg = 0.0;
+        public static final double kMaxAngleDeg = 95.0;
+
+        // Error maximo para decir "en meta"  [SUGERIDO]
+        public static final double kToleranceDeg = 1.5;
+        // Margen para decir "brazo en 0" (fin del descenso tras un atasco)  [SUGERIDO]
+        public static final double kAtZeroToleranceDeg = 2.0;
+
+        // PID en voltios por grado de error  [SUGERIDO]
+        public static final double kP = 0.10;
+        public static final double kI = 0.0;   // [SUGERIDO]
+        public static final double kD = 0.0;   // [SUGERIDO]
+        // Feedforward: kG sostiene el peso, kS vence friccion  [SUGERIDO]
+        public static final double kG = 0.30;
+        public static final double kS = 0.0;     // [SUGERIDO]
+        // Voltios por grado/s. Teorico: 12 V / (6000 rpm / 100 * 6 grados/s por rpm) = 0.033  [SUGERIDO]
+        public static final double kV = 0.033;
+        // Angulo del brazo respecto a la horizontal cuando marca 0 (para el coseno de kG)  [PROVISIONAL]
+        public static final double kHorizontalOffsetDeg = 0.0;
+
+        // Perfil trapezoidal: velocidad y aceleracion maximas del brazo  [SUGERIDO]
+        public static final double kMaxVelDegPerSec = 60.0;
+        public static final double kMaxAccelDegPerSecSq = 120.0;   // [SUGERIDO]
+
+        // Tope de voltaje en lazo cerrado y en el TalonFX  [SUGERIDO]
+        public static final double kMaxVolts = 4.0;
+        // Voltaje a stick completo en manual y zona muerta del stick  [SUGERIDO]
+        public static final double kManualMaxVolts = 3.0;
+        public static final double kManualDeadband = 0.1;   // [SUGERIDO]
+
+        // Stator: limita torque y calor. Supply: protege bateria y breaker  [SUGERIDO]
+        public static final double kStatorCurrentLimitAmps = 40.0;
+        public static final double kSupplyCurrentLimitAmps = 30.0;   // [SUGERIDO]
+
+        // Atasco: corriente alta, casi sin moverse, con voltaje pedido, durante kJamSeconds  [SUGERIDO]
+        public static final double kJamCurrentAmps = 35.0;
+        public static final double kJamMaxVelDegPerSec = 2.0;   // [SUGERIDO]
+        public static final double kJamMinVolts = 1.0;          // [SUGERIDO]
+        public static final double kJamSeconds = 1.0;           // [SUGERIDO]
+
+        // Bajada tras un atasco: lo mas lento posible y con poco voltaje  [SUGERIDO]
+        public static final double kFaultDescendDegPerSec = 5.0;
+        public static final double kFaultMaxVolts = 1.5;            // [SUGERIDO]
+        // Debe alcanzar para bajar desde el maximo: 95 grados / 5 grados/s = 19 s
+        public static final double kFaultDescendTimeoutSec = 25.0;  // [SUGERIDO]
+
+        // Solo simulacion: donde se activan el TOF y el switch, y donde esta el tope fisico
+        public static final double kSimTofDetectDeg = 0.5;
+        public static final double kSimBackSwitchMarginDeg = 2.0;
+        public static final double kSimHardStopMarginDeg = 3.0;
+
+        // Errores que bloquean el brazo: IDs fuera de rango 0..62 o repetidos entre si
+        public static List<String> blockingErrors() {
+            List<String> errors = new ArrayList<>();
+            int[] ids = {kLeaderMotorId, kFollowerMotorId, kEncoderId};
+            Set<Integer> seen = new HashSet<>();
+            for (int id : ids) {
+                if (id < 0 || id > 62) {
+                    errors.add("Brazo: ID CAN fuera de rango 0..62: " + id);
+                }
+                if (!seen.add(id)) {
+                    errors.add("Brazo: ID CAN duplicado: " + id);
+                }
+            }
+            if (kTofId < 0 || kTofId > 62) {
+                errors.add("Brazo: ID del TOF fuera de rango 0..62: " + kTofId);
+            }
+            return errors;
+        }
+
+        // True si hay errores que impiden usar el brazo real
+        public static boolean hasBlockingErrors() {
+            return !blockingErrors().isEmpty();
+        }
+
+        // Todos los problemas: errores bloqueantes mas avisos (IDs sin confirmar, calibracion)
+        public static List<String> validate() {
+            List<String> problems = blockingErrors();
+            if (!kCanIdsConfirmed) {
+                problems.add("Brazo: los IDs CAN no estan confirmados (kCanIdsConfirmed = false)");
+            }
+            if (kCalibration) {
+                problems.add("Brazo: modo calibracion activo (kCalibration = true), sin niveles");
+            }
+            return problems;
+        }
+    }
+
     public static final class OperatorConstants {
 
         private OperatorConstants() {}
 
+        // Un solo piloto controla todo el robot; no hay control de operador  [DECIDIDO]
         public static final int kDriverControllerPort = 0;    // [DECIDIDO] default, ajustable
-        public static final int kOperatorControllerPort = 1;  // [DECIDIDO] default, ajustable
 
         // Boton del modo lento del piloto: bumper izquierdo (LB)  [SUGERIDO]
         public static final int kSlowModeButton = XboxController.Button.kLeftBumper.value;
@@ -109,6 +268,15 @@ public final class Constants {
         public static final boolean kInvertForwardAxis = true;
         // En WPILib el giro positivo es antihorario, y el stick derecho da valor positivo  [SUGERIDO]
         public static final boolean kInvertTurnAxis = true;
+
+        // Brazo: niveles con A = piso, B = medio, Y = arriba  [SUGERIDO]
+        public static final int kArmFloorButton = XboxController.Button.kA.value;
+        public static final int kArmMidButton = XboxController.Button.kB.value;   // [SUGERIDO]
+        public static final int kArmUpButton = XboxController.Button.kY.value;    // [SUGERIDO]
+        // Start entra y sale del manual; en manual el stick derecho (Y) mueve el brazo  [SUGERIDO]
+        public static final int kArmManualButton = XboxController.Button.kStart.value;
+        // El Xbox lee negativo al empujar el stick hacia arriba  [SUGERIDO]
+        public static final boolean kInvertArmAxis = true;
     }
 
     public static final class AutoConstants {
@@ -121,56 +289,6 @@ public final class Constants {
         public static final double kForwardPercent = 0.40;
         public static final String kDoNothingName = "No hacer nada";
         public static final String kForwardName = "Avanzar 3 segundos";
-    }
-
-    // ===== AGREGADO: constantes del brazo (2 motores Kraken X60) =====
-    public static final class ArmConstants {
-
-        // Constructor privado: esta clase solo guarda constantes
-        private ArmConstants() {}
-
-        // ID CAN del motor lider (el que recibe las ordenes)  [PROVISIONAL]
-        public static final int kLeaderId = 20;
-        // ID CAN del motor seguidor (copia al lider)  [PROVISIONAL]
-        public static final int kFollowerId = 21;
-        // Cantidad de motores del brazo (se usa en la simulacion)
-        public static final int kMotorCount = 2;
-
-        // false: voltaje positivo gira antihorario. Cambiar si el brazo baja al pedir subir  [PROVISIONAL]
-        public static final boolean kLeaderClockwisePositive = false;
-        // true: el seguidor gira al reves que el lider (motores en lados opuestos, espejeados)
-        // false: ambos giran igual (motores del mismo lado)  [PROVISIONAL]
-        public static final boolean kFollowerOpposed = true;
-
-        // Angulo minimo: brazo tocando el piso
-        public static final double kMinAngleDeg = 90.0;
-        // Angulo maximo: brazo apuntando arriba
-        public static final double kMaxAngleDeg = 180.0;
-        // Angulo intermedio para el boton B  [SUGERIDO]
-        public static final double kMidAngleDeg = 135.0;
-
-        // Vueltas del motor por 1 vuelta del brazo  [PROVISIONAL]
-        public static final double kGearRatio = 100.0;
-        // Velocidad maxima del movimiento en grados/s  [SUGERIDO]
-        public static final double kMaxVelDegPerSec = 90.0;
-        // Aceleracion maxima en grados/s^2  [SUGERIDO]
-        public static final double kMaxAccelDegPerSec2 = 180.0;
-
-        // Limite de corriente del estator por motor, en amperes  [SUGERIDO]
-        public static final double kStatorCurrentLimitAmps = 40.0;
-        // Limite de corriente de la bateria por motor, en amperes  [SUGERIDO]
-        public static final double kSupplyCurrentLimitAmps = 30.0;
-
-        // Voltaje para compensar la gravedad con el brazo horizontal  [SUGERIDO]
-        public static final double kG = 0.15;
-        // Voltaje para vencer la friccion  [SUGERIDO]
-        public static final double kS = 0.15;
-        // Voltaje por cada rotacion/s del brazo  [SUGERIDO]
-        public static final double kV = 12.0;
-        // Ganancia proporcional: fuerza para corregir el error  [SUGERIDO]
-        public static final double kP = 40.0;
-        // Ganancia derivativa: frena para no pasarse  [SUGERIDO]
-        public static final double kD = 0.5;
     }
 
     public static final class AllianceConstants {

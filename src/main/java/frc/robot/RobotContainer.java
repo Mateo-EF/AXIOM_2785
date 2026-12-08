@@ -3,6 +3,7 @@
 
 package frc.robot;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import edu.wpi.first.wpilibj.DriverStation;
@@ -11,14 +12,15 @@ import edu.wpi.first.wpilibj.smartdashboard.SendableChooser;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
-// AGREGADO: constantes del brazo
 import frc.robot.Constants.ArmConstants;
 import frc.robot.Constants.AutoConstants;
 import frc.robot.Constants.DriveConstants;
 import frc.robot.Constants.OperatorConstants;
+import frc.robot.Constants.SubsystemFlags;
 import frc.robot.commands.Autos;
 import frc.robot.subsystems.Subsistema1;
-// AGREGADO: subsistema del brazo
+import frc.robot.subsystems.arm.ArmIOHardware;
+import frc.robot.subsystems.arm.ArmIOSim;
 import frc.robot.subsystems.arm.ArmSubsystem;
 import frc.robot.subsystems.drive.DriveIOCTRE;
 import frc.robot.subsystems.drive.DriveIOSim;
@@ -28,24 +30,26 @@ import frc.robot.util.AllianceSelector;
 public class RobotContainer {
 
     private final DriveSubsystem drive;
-    // AGREGADO: crea el brazo (motor real o simulado)
-    private final ArmSubsystem arm = new ArmSubsystem();
+    private final ArmSubsystem arm;
     // Listo para el reto: aun sin hardware
     @SuppressWarnings("unused")
     private final Subsistema1 subsistema1 = new Subsistema1();
     private final AllianceSelector alliance = new AllianceSelector();
 
+    // Un solo piloto controla todo el robot
     private final CommandXboxController driver =
             new CommandXboxController(OperatorConstants.kDriverControllerPort);
-    private final CommandXboxController operator =
-            new CommandXboxController(OperatorConstants.kOperatorControllerPort);
 
     private final SendableChooser<Command> autoChooser = new SendableChooser<>();
 
     // Valida la configuracion, publica el selector y conecta controles
     public RobotContainer() {
-        List<String> problems = DriveConstants.validate();
-        List<String> blocking = DriveConstants.blockingErrors();
+        // Junta los problemas del chasis, brazo y banderas para reportarlos y para Config/OK
+        List<String> problems = new ArrayList<>(DriveConstants.validate());
+        problems.addAll(ArmConstants.validate());
+        problems.addAll(SubsystemFlags.validate());
+        List<String> blocking = new ArrayList<>(DriveConstants.blockingErrors());
+        blocking.addAll(ArmConstants.blockingErrors());
         for (String problem : problems) {
             if (blocking.contains(problem)) {
                 DriverStation.reportError(problem, false);
@@ -53,14 +57,25 @@ public class RobotContainer {
                 DriverStation.reportWarning(problem, false);
             }
         }
-        if (!blocking.isEmpty()) {
+        if (DriveConstants.hasBlockingErrors()) {
             DriverStation.reportError("chasis deshabilitado: corrige los IDs en Constants", false);
         }
-        // En simulacion no hay controladores CAN. Con IDs invalidos tampoco es seguro
-        // hablarles: usamos la IO falsa y el chasis queda deshabilitado
-        boolean useFakeIo = RobotBase.isSimulation() || DriveConstants.hasBlockingErrors();
-        drive = new DriveSubsystem(useFakeIo ? new DriveIOSim() : new DriveIOCTRE());
+        if (ArmConstants.hasBlockingErrors()) {
+            DriverStation.reportError("brazo deshabilitado: corrige los IDs en Constants", false);
+        }
+        // Cada mecanismo usa su hardware real solo si su bandera esta en true, no es
+        // simulacion y sus IDs son validos. Si no, corre con la IO falsa y no mueve nada
+        boolean sim = RobotBase.isSimulation();
+        boolean driveReal = usesRealHardware(
+                SubsystemFlags.kDriveEnabled, sim, DriveConstants.hasBlockingErrors());
+        boolean armReal = usesRealHardware(
+                SubsystemFlags.kArmEnabled, sim, ArmConstants.hasBlockingErrors());
+        drive = new DriveSubsystem(driveReal ? new DriveIOCTRE() : new DriveIOSim());
+        arm = new ArmSubsystem(armReal ? new ArmIOHardware() : new ArmIOSim());
         SmartDashboard.putBoolean("Config/OK", problems.isEmpty());
+        // Para ver en Elastic que mecanismos estan prendidos por bandera
+        SmartDashboard.putBoolean("Config/ChasisHabilitado", SubsystemFlags.kDriveEnabled);
+        SmartDashboard.putBoolean("Config/BrazoHabilitado", SubsystemFlags.kArmEnabled);
 
         autoChooser.setDefaultOption(AutoConstants.kDoNothingName, Autos.doNothing(drive));
         autoChooser.addOption(AutoConstants.kForwardName, Autos.forwardForTime(drive));
@@ -69,21 +84,37 @@ public class RobotContainer {
         configureBindings();
     }
 
-    // Controles: stick izquierdo avance, derecho giro, boton de modo lento (kSlowModeButton)
-    // Operador: A piso (90), B mitad (135), Y arriba (180), stick izquierdo manual
-    private void configureBindings() {
-        drive.setDefaultCommand(drive.teleopDriveCommand(
-                driver::getLeftY, driver::getRightX, driver.button(OperatorConstants.kSlowModeButton)));
+    // Hardware real solo con la bandera en true, fuera de simulacion y con IDs validos
+    public static boolean usesRealHardware(boolean enabled, boolean simulation, boolean blockingErrors) {
+        return enabled && !simulation && !blockingErrors;
+    }
 
-        // AGREGADO: control manual y botones del brazo
-        arm.setDefaultCommand(arm.manual(() -> -operator.getLeftY()));
-        operator.a().onTrue(arm.goToFloor());
-        // AGREGADO: el angulo intermedio viene de Constants
-        operator.b().onTrue(arm.goToAngle(ArmConstants.kMidAngleDeg));
-        operator.y().onTrue(arm.goUp());
+    // Un solo piloto: stick izquierdo avance, derecho giro, LB modo lento,
+    // A/B/Y niveles del brazo, Start entra/sale del manual (stick derecho Y mueve el brazo)
+    private void configureBindings() {
+        // En manual el stick derecho es solo del brazo: el chasis recibe giro 0, asi
+        // un giro accidental no mueve el robot
+        drive.setDefaultCommand(drive.teleopDriveCommand(
+                driver::getLeftY,
+                () -> arm.getState() == ArmSubsystem.State.MANUAL ? 0.0 : driver.getRightX(),
+                driver.button(OperatorConstants.kSlowModeButton)));
+
+        // Brazo, solo en teleop: un toque pide un nivel (en calibracion no hacen nada)
+        bindArmPosition(OperatorConstants.kArmFloorButton, ArmSubsystem.State.FLOOR);
+        bindArmPosition(OperatorConstants.kArmMidButton, ArmSubsystem.State.MID);
+        bindArmPosition(OperatorConstants.kArmUpButton, ArmSubsystem.State.UP);
+        driver.button(OperatorConstants.kArmManualButton).and(DriverStation::isTeleopEnabled)
+                .toggleOnTrue(arm.manualCommand(driver::getRightY));
 
         // TODO (reto): bindings de subsistema1, por ejemplo:
-        // operator.x().whileTrue(subsistema1.algunComando());
+        // driver.x().whileTrue(subsistema1.algunComando());
+    }
+
+    // Un boton del piloto pide un nivel del brazo. En calibracion ni se agenda el comando:
+    // asi el boton no interrumpe el manual
+    private void bindArmPosition(int button, ArmSubsystem.State level) {
+        driver.button(button).and(DriverStation::isTeleopEnabled).and(() -> !arm.isCalibration())
+                .onTrue(arm.positionCommand(level));
     }
 
     // Autonomo elegido en el dashboard; si no hay, no hace nada

@@ -1,47 +1,60 @@
+// Description: Interfaz de la capa IO del Brazo (separa la logica del hardware).
+// Authors: LamBot 3478
+// Notes: Angulos en grados, positivo = subir (hacia atras). Voltaje positivo = subir.
+
 package frc.robot.subsystems.arm;
 
-// AGREGADO: importa las constantes del brazo
-import frc.robot.Constants.ArmConstants;
-
-/**
- * Interfaz del hardware del brazo.
- * Convencion de angulos: 90 = tocando el piso (horizontal), 180 = apuntando arriba.
- */
 public interface ArmIO {
 
-  // ===== Limites =====
-  // AGREGADO: el valor ahora viene de Constants
-  double MIN_ANGLE_DEG = ArmConstants.kMinAngleDeg;
-  // AGREGADO: el valor ahora viene de Constants
-  double MAX_ANGLE_DEG = ArmConstants.kMaxAngleDeg;
+    // Voltaje al motor lider (el seguidor lo copia); positivo = subir
+    void setVoltage(double volts);
 
-  // ===== Mecanica (cambiar en Constants) =====
-  // AGREGADO: el valor ahora viene de Constants
-  double GEAR_RATIO = ArmConstants.kGearRatio;
+    // Motores en neutro (brake), sin voltaje
+    void stop();
 
-  // ===== Velocidad del movimiento =====
-  // AGREGADO: el valor ahora viene de Constants
-  double MAX_VEL_DEG_PER_SEC = ArmConstants.kMaxVelDegPerSec;
-  // AGREGADO: el valor ahora viene de Constants
-  double MAX_ACCEL_DEG_PER_SEC2 = ArmConstants.kMaxAccelDegPerSec2;
+    // Lectura cruda del encoder absoluto (grados, -180..180), sin offset
+    double getEncoderAbsoluteDeg();
 
-  /** Datos que se leen del brazo en cada ciclo. */
-  class ArmIOInputs {
-    public boolean connected = false;
-    public double positionDeg = MIN_ANGLE_DEG;
-    public double velocityDegPerSec = 0.0;
-    public double appliedVolts = 0.0;
-    public double currentAmps = 0.0;
-    public double tempCelsius = 0.0;
-  }
+    // Velocidad del brazo segun el encoder (grados/s)
+    double getEncoderVelocityDegPerSec();
 
-  void updateInputs(ArmIOInputs inputs);
+    // False si el encoder no responde: sin angulo no se puede controlar el brazo
+    boolean isEncoderOk();
 
-  /** Mueve el brazo a un angulo (control en lazo cerrado). */
-  void setTargetAngle(double angleDeg);
+    // Limite de abajo: el TOF ve el brazo (lectura valida y cerca)
+    boolean isLowerLimitDetected();
 
-  /** Control manual por voltaje. Positivo = subir. */
-  void setVoltage(double volts);
+    // Limite de atras (arriba): switch magnetico activo
+    boolean isBackSwitchPressed();
 
-  void stop();
+    // Distancia que mide el TOF (mm). Solo vale si isTofRangeValid()
+    double getTofRangeMm();
+
+    // True si la ultima lectura del TOF es valida (sin objetivo cerca es invalida, no es falla)
+    boolean isTofRangeValid();
+
+    // False si el TOF no responde en el CAN
+    boolean isTofConnected();
+
+    // Corriente del motor lider (A): sube mucho si el brazo se atasca
+    double getStatorCurrentAmps();
+
+    // Corriente del motor seguidor (A): si pelea con el lider, las dos suben sin moverse
+    double getFollowerStatorCurrentAmps();
+
+    // Velocidad del rotor de cada motor (vueltas/s). Opuestos = signos contrarios
+    double getLeaderVelocityRps();
+
+    double getFollowerVelocityRps();
+
+    // Voltaje que aplica cada motor (V)
+    double getLeaderAppliedVolts();
+
+    double getFollowerAppliedVolts();
+
+    // Angulo segun el rotor del lider (rotor / reduccion * 360). Solo referencia
+    double getMotorAngleDeg();
+
+    // Avanza la simulacion; el hardware real no hace nada
+    default void updateSim(double dtSeconds) {}
 }

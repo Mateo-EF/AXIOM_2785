@@ -13,12 +13,12 @@ public final class Autos {
     private Autos() {}
 
     // No hace nada: solo asegura el chasis detenido
-    public static Command doNothing(ArmSubsystem drive) {
+    public static Command doNothing(DriveSubsystem drive) {
         return drive.runOnce(drive::stop).withName(AutoConstants.kDoNothingName);
     }
 
     // Avanza recto por tiempo; el finallyDo garantiza el paro aunque se cancele
-    public static Command forwardForTime(ArmSubsystem drive) {
+    public static Command forwardForTime(DriveSubsystem drive) {
         return drive.run(() -> drive.setOutputs(AutoConstants.kForwardPercent, AutoConstants.kForwardPercent))
                 .withTimeout(AutoConstants.kForwardSeconds)
                 .finallyDo(drive::stop)
