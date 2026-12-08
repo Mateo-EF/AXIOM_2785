@@ -1,6 +1,6 @@
 # LamBot 3478 · Tank Challenge Template
 
-Template de robot FRC con chasis tank y brazo. Está hecho para que alumnos nuevos cambien valores, prueben y entiendan qué pasó.
+Template de robot FRC con chasis tank, brazo y garra (intake). Está hecho para que alumnos nuevos cambien valores, prueben y entiendan qué pasó.
 
 > **Estado:** el código compila y tiene pruebas automáticas. **Nada se ha probado en el robot físico.** Hasta que lo pruebes con supervisión, trata todo como no verificado. Los valores marcados **PROVISIONAL** hay que confirmarlos en el robot.
 
@@ -10,6 +10,8 @@ Template de robot FRC con chasis tank y brazo. Está hecho para que alumnos nuev
 
 **Implementado (sin probar en el robot):** el brazo. Dos Kraken X60 que llevan el brazo a tres niveles (A, B, Y) o a mano (Start + stick derecho). **Arranca en modo calibración** (`kCalibration = true`): solo funciona el manual hasta que termines la calibración. Ver la sección 10.
 
+**Implementado (sin probar en el robot):** la garra (intake). Un Kraken X44 que abre y cierra la garra con los gatillos (RT comer, LT abrir) y detecta la pieza por corriente. **También arranca en modo calibración** (`kCalibration = true`): los gatillos solo mueven la garra a mano. **Su único sensor es el encoder del motor: la garra tiene que estar en su posición inicial cada vez que se prende el robot.** Ver la sección 11.
+
 **Por desarrollar:** `Subsistema1`. Está vacío a propósito. Lo diseñan ustedes cuando se publique el reto.
 
 El chasis tiene 4 motores CIM, 2 por lado, con ToughBox Mini. No tiene encoders ni giroscopio.
@@ -18,7 +20,7 @@ El chasis tiene 4 motores CIM, 2 por lado, con ToughBox Mini. No tiene encoders 
 
 - WPILib 2026 (incluye Java 17 y Gradle).
 - Dependencias ya incluidas en `vendordeps/`:
-  - CTRE Phoenix 5 y Phoenix 6. Talon SRX y Victor SPX (chasis) usan Phoenix 5. Los TalonFX y el CANcoder del brazo usan Phoenix 6. Phoenix 5 pide tener Phoenix 6 instalado también.
+  - CTRE Phoenix 5 y Phoenix 6. Talon SRX y Victor SPX (chasis) usan Phoenix 5. Los TalonFX y el CANcoder del brazo y el TalonFX de la garra usan Phoenix 6. Phoenix 5 pide tener Phoenix 6 instalado también.
   - PlayingWithFusion (`playingwithfusion2026.json`), para el sensor TOF del brazo.
 - Para ver datos: **Elastic** (lee NetworkTables). SmartDashboard o Shuffleboard también sirven.
 - Para conducir el robot: Driver Station. **Solo corre en Windows.**
@@ -28,12 +30,13 @@ El chasis tiene 4 motores CIM, 2 por lado, con ToughBox Mini. No tiene encoders 
 
 Todo vive en `src/main/java/frc/robot/Constants.java`. Cambia un valor, guarda y prueba (simulación primero).
 
-Esta tabla es del chasis, los controles y los autos. Las constantes del brazo están en la sección 10.
+Esta tabla es del chasis, los controles y los autos. Las constantes del brazo están en la sección 10 y las de la garra en la sección 11.
 
 | Qué quieres cambiar | Clase anidada | Constante | Default | Etiqueta |
 |---|---|---|---|---|
 | Prender o apagar el chasis | `SubsystemFlags` | `kDriveEnabled` | `true` | DECIDIDO (ajustable) |
 | Prender o apagar el brazo | `SubsystemFlags` | `kArmEnabled` | `true` | DECIDIDO (ajustable) |
+| Prender o apagar la garra | `SubsystemFlags` | `kIntakeEnabled` | `true` | DECIDIDO (ajustable) |
 | Tipo de controlador izquierdo principal | `DriveConstants` | `kLeftLeaderType` | `TALON_SRX` | PROVISIONAL |
 | Tipo de controlador izquierdo secundario | `DriveConstants` | `kLeftFollowerType` | `TALON_SRX` | PROVISIONAL |
 | Tipo de controlador derecho principal | `DriveConstants` | `kRightLeaderType` | `TALON_SRX` | PROVISIONAL |
@@ -61,6 +64,7 @@ Esta tabla es del chasis, los controles y los autos. Las constantes del brazo es
 | Botón del brazo arriba | `OperatorConstants` | `kArmUpButton` | `kY` (Y) | SUGERIDO |
 | Botón para entrar/salir del manual del brazo | `OperatorConstants` | `kArmManualButton` | `kStart` (Start) | SUGERIDO |
 | Invertir eje del stick del brazo | `OperatorConstants` | `kInvertArmAxis` | `true` | SUGERIDO |
+| Qué tanto hay que apretar un gatillo (0 a 1) para que cuente | `OperatorConstants` | `kTriggerThreshold` | `0.5` | SUGERIDO |
 | Tiempo del auto de avance | `AutoConstants` | `kForwardSeconds` | `3.0` | DECIDIDO |
 | Potencia del auto de avance | `AutoConstants` | `kForwardPercent` | `0.40` | DECIDIDO |
 
@@ -76,7 +80,7 @@ Notas rápidas:
 - Con `kSquareInputs = true`, el modo lento a stick completo da 0.6² ≈ **36 %** de salida, no 60 %.
 - Si hay IDs repetidos o fuera de 0..62, el chasis real **se bloquea**: el código usa un chasis falso, reporta un error en el Driver Station y `Config/OK` queda en `false`. Corrige los IDs en `Constants.java`.
 - Si `kCanIdsConfirmed` es `false`, el código solo avisa en el Driver Station. Ponlo en `true` solo después de verificar los IDs en Phoenix Tuner.
-- El brazo sigue la misma regla con sus propios IDs (ver sección 10).
+- El brazo y la garra siguen la misma regla con sus propios IDs (ver secciones 10 y 11).
 - Los defaults de IDs, tipos e inversiones son provisionales. No son datos medidos del robot.
 
 ### Banderas de subsistemas
@@ -87,11 +91,12 @@ Hasta arriba de `Constants.java` está `SubsystemFlags`. Hay una bandera por mec
 |---|---|---|
 | `kDriveEnabled` | `true` | El chasis usa una IO falsa: sus motores no se mueven |
 | `kArmEnabled` | `true` | El brazo usa una IO falsa: sus motores no se mueven |
+| `kIntakeEnabled` | `true` | La garra usa una IO falsa: su motor no se mueve |
 
-- Sirve para probar **un mecanismo a la vez**. Ejemplo, solo el brazo: `kDriveEnabled = false`, `kArmEnabled = true`.
-- Con una bandera en `false` sale un aviso en el Driver Station y `Config/OK` queda en `false`. En el dashboard se ve en `Config/ChasisHabilitado` y `Config/BrazoHabilitado`.
+- Sirve para probar **un mecanismo a la vez**. Ejemplo, solo el brazo: `kDriveEnabled = false`, `kArmEnabled = true`, `kIntakeEnabled = false`.
+- Con una bandera en `false` sale un aviso en el Driver Station y `Config/OK` queda en `false`. En el dashboard se ve en `Config/ChasisHabilitado`, `Config/BrazoHabilitado` y `Config/GarraHabilitada`.
 - Los controles del mecanismo apagado no mueven nada, y lo que ves en el dashboard de ese mecanismo es del mecanismo falso, no del robot.
-- Cuando agreguen un subsistema nuevo (por ejemplo, un intake), se le agrega su bandera aquí mismo (`kIntakeEnabled`). Hay un comentario en el código que lo indica.
+- Cuando agreguen otro subsistema nuevo, se le agrega su bandera aquí mismo, igual que `kIntakeEnabled`, con su aviso en `validate()`.
 
 ## 4. Controles de conducción
 
@@ -107,6 +112,8 @@ Hasta arriba de `Constants.java` está `SubsystemFlags`. Hay una bandera por mec
 | Y (`kArmUpButton`) | Brazo arriba (`kPositionUpDeg`) |
 | Start (`kArmManualButton`) | Entra al manual del brazo. Apriétalo otra vez para salir. Al salir, el brazo se queda donde está |
 | Stick derecho, eje Y (`rightY`), solo en manual | Brazo a mano: stick arriba sube, stick abajo baja |
+| Gatillo derecho (RT) | Garra: **comer** (cerrar). En calibración: cierra a mano mientras lo mantienes |
+| Gatillo izquierdo (LT) | Garra: **abrir**. En calibración: abre a mano mientras lo mantienes |
 
 Brazo:
 
@@ -114,6 +121,13 @@ Brazo:
 - **Mientras el brazo está en manual, el chasis no gira**: el stick derecho es solo del brazo. El avance con el stick izquierdo sí sigue funcionando.
 - **En modo calibración (`kCalibration = true`), A, B y Y no hacen nada.** Solo funciona el manual. Así viene de fábrica.
 - Los botones del brazo **solo funcionan en teleoperado**.
+
+Garra:
+
+- Un gatillo cuenta como apretado cuando pasa de `kTriggerThreshold` (0.5, a la mitad).
+- Fuera de calibración, RT y LT son **un toque = un pedido**. Con RT la garra cierra y decide sola si agarró pieza o no (sección 11). Con LT abre. **El piloto siempre puede abrir**, también con pieza.
+- **En modo calibración (`kCalibration = true`), RT y LT mueven la garra a mano solo mientras los mantienes.** Al soltar, el motor se apaga. No hay detección de pieza. Así viene de fábrica.
+- Los gatillos de la garra **solo funcionan en teleoperado**.
 
 Si algo va o gira al revés, diagnostica así:
 
@@ -151,10 +165,12 @@ Todas estas claves se ven en **Elastic** (o en SmartDashboard/Shuffleboard): el 
 | `Drive/DemandaIzquierda` | Salida pedida al lado izquierdo (-1 a 1) |
 | `Drive/DemandaDerecha` | Salida pedida al lado derecho (-1 a 1) |
 | `Drive/ModoLento` | `true` si el modo lento está activo |
-| `Config/OK` | `false` si hay algún problema en el chasis o el brazo: IDs repetidos o fuera de rango (bloquea ese mecanismo), IDs sin confirmar, brazo en calibración o un subsistema apagado (solo aviso) |
+| `Config/OK` | `false` si hay algún problema en el chasis, el brazo o la garra: IDs repetidos o fuera de rango, o rangos de la garra fuera de orden (bloquea ese mecanismo), IDs sin confirmar, brazo o garra en calibración o un subsistema apagado (solo aviso) |
 | `Config/ChasisHabilitado` | Valor de `kDriveEnabled` |
 | `Config/BrazoHabilitado` | Valor de `kArmEnabled` |
+| `Config/GarraHabilitada` | Valor de `kIntakeEnabled` |
 | `Brazo/...` | Ver la tabla de la sección 10 |
+| `Garra/...` | Ver la tabla de la sección 11 |
 
 ## 7. Simulación, build y tests
 
@@ -179,10 +195,11 @@ Checklist en simulación:
 - [ ] Revisa `Alianza/Efectiva` y `Alianza/Fuente`.
 - [ ] En teleop, aprieta Start: `Brazo/Estado` pasa a `MANUAL`. Mueve el stick derecho y mira `Brazo/AnguloDeg` y `Brazo/Mecanismo`. Aprieta Start otra vez para salir.
 - [ ] Con `kCalibration = true`, A, B y Y no cambian `Brazo/Estado`.
+- [ ] Con la garra en calibración, mantén RT: `Garra/Estado` pasa a `MANUAL` y `Garra/PosicionRot` sube. Suelta: se detiene.
 
 ## 8. Checklist de primera puesta en marcha
 
-Hazla con el robot **en bloques**, con las ruedas sin tocar el piso. Esta lista es del chasis; el brazo tiene su propio procedimiento en la sección 10.
+Hazla con el robot **en bloques**, con las ruedas sin tocar el piso. Esta lista es del chasis; el brazo y la garra tienen su propio procedimiento en las secciones 10 y 11.
 
 **Antes de encender**
 
@@ -212,11 +229,11 @@ Archivo: `src/main/java/frc/robot/subsystems/Subsistema1.java`. Sigue vacío: es
 
 1. Define el hardware del mecanismo.
 2. Crea `Constants.Subsistema1Constants` con los IDs y valores.
-3. Crea una capa IO, igual que `subsystems/drive/` o `subsystems/arm/`.
+3. Crea una capa IO, igual que `subsystems/drive/`, `subsystems/arm/` o `subsystems/intake/`.
 4. Escribe métodos y comandos. Cada comando termina con `finallyDo(stop)`.
 5. Agrega su bandera en `SubsystemFlags` (ver sección 3).
 6. Pon sus botones en el control del piloto, en `RobotContainer.java`. Usa botones que no estén ocupados (tabla de la sección 4).
-7. Prueba el mecanismo sin interferir con el chasis ni con el brazo.
+7. Prueba el mecanismo sin interferir con el chasis, el brazo ni la garra.
 
 ### Mapa del código
 
@@ -229,8 +246,9 @@ src/main/java/frc/robot/
   subsystems/Subsistema1.java
   subsystems/drive/         <- chasis (DriveSubsystem + IO real y simulado)
   subsystems/arm/           <- brazo (ArmSubsystem + ArmIO, ArmIOHardware real y ArmIOSim simulado)
+  subsystems/intake/        <- garra (IntakeSubsystem + IntakeIO, IntakeIOTalonFX real y IntakeIOSim simulado)
   util/AllianceSelector.java
-src/test/java/frc/robot/    <- pruebas automáticas (ArmSubsystemTest prueba la lógica del brazo)
+src/test/java/frc/robot/    <- pruebas automáticas (ArmSubsystemTest e IntakeSubsystemTest prueban la lógica del brazo y la garra)
 ```
 
 ## 10. Brazo
@@ -429,7 +447,189 @@ El brazo **arranca en modo calibración** (`kCalibration = true`). Sigue los pas
 - **Ángulo vs horizontal:** ¿qué ángulo real hace el brazo con la horizontal cuando marca 0? Es `kHorizontalOffsetDeg`.
 - **Bus CAN:** ¿el brazo va en el bus del roboRIO (`"rio"`) o en un CANivore?
 
-## 11. Limitaciones conocidas
+## 11. Garra (intake)
+
+> **Nada de la garra se ha probado en el robot físico.** Los valores marcados **PROVISIONAL** son de ejemplo (por ejemplo, los rangos 0..100, 20..80 y las posiciones 25 y 75): hay que medirlos en el robot con el procedimiento de abajo.
+
+Archivos en `src/main/java/frc/robot/subsystems/intake/`, con la misma capa IO que el chasis y el brazo:
+
+| Archivo | Qué hace |
+|---|---|
+| `IntakeSubsystem.java` | La lógica: estados, detección de pieza, seguridades y control. Todo voltaje pasa por una sola función de límites (`limitVolts`) |
+| `IntakeIO.java` | Interfaz: lo que la lógica le puede pedir al hardware |
+| `IntakeIOTalonFX.java` | El hardware real: 1 TalonFX (Phoenix 6). Pone el cero al arrancar. Aquí viven límites de corriente, tope de voltaje, soft limits y brake |
+| `IntakeIOSim.java` | Garra falsa para simulación y pruebas. Puede simular una pieza |
+
+### Qué tiene
+
+- **1 Kraken X44** (TalonFX), **ID 23**, en el bus `"rio"`. Los dos son provisionales.
+- **Único sensor: el encoder relativo del motor** (el que trae el rotor del Kraken). **No hay limit switch ni encoder absoluto.**
+- Motor siempre en **brake**. El brake no es un freno mecánico.
+
+### El cero: la garra TIENE que estar en su posición inicial al prender
+
+El encoder del motor es **relativo**: no sabe dónde está la garra, solo cuánto ha girado desde que arrancó el código. Por eso:
+
+- **Al encender el robot, la posición actual se vuelve 0.** Un **deploy** o un **reinicio de código** NO cambia el cero: el motor no se apagó y conserva su posición. El código lo sabe por un archivo marcador en `/tmp` del roboRIO (`kZeroMarkerPath`), que se borra al apagar. `Garra/Config/CeroPuestoEnEsteArranque` dice si este arranque puso el cero (`true`) o lo conservó (`false`).
+- **Ojo:** reiniciar solo el roboRIO (botón de reset o "Restart roboRIO") sí vuelve a poner el cero donde esté la garra. Y si el motor pierde energía sin que el roboRIO se reinicie, la posición queda mal sin aviso: usa `Garra/PonerCero`.
+- **Antes de prender el robot, la garra tiene que estar en su posición inicial.** Si no lo está, el 0 queda mal, y con él todos los rangos, las posiciones de abierta y cerrada y los soft limits del TalonFX. La garra puede chocar contra sus topes.
+- Si el 0 quedó mal, pon la garra a mano en su posición inicial y usa el botón `Garra/PonerCero` del dashboard (solo funciona con el robot **deshabilitado**; habilitado se ignora).
+
+Convenciones: posición en **vueltas del motor** (rotor). **0 = posición inicial al prender.** **Positivo = cerrar.** Voltaje positivo = cerrar. Si sale al revés, se corrige con `kInverted`.
+
+### Los tres rangos
+
+1. **0:** la posición inicial. La garra solo está ahí al prender.
+2. **Rango de trabajo** (`kWorkMinPos`..`kWorkMaxPos`, de ejemplo 20..80): en operación normal la garra nunca sale de aquí una vez que entró. Adentro están la posición **abierta** (`kOpenPos`, 25) y la **cerrada sin pieza** (`kClosedPos`, 75), que es la referencia a la que va al comer.
+3. **Rango absoluto** (`kAbsMinPos`..`kAbsMaxPos`, de ejemplo 0..100): el límite que nunca se pasa en ningún modo. Lo usa el manual de calibración y también está grabado en el TalonFX como soft limits.
+
+Tienen que ir en este orden, si no la garra **se bloquea** (ver abajo): `kAbsMinPos ≤ kWorkMinPos ≤ kOpenPos < kClosedPos ≤ kWorkMaxPos ≤ kAbsMaxPos`.
+
+Como 0 queda debajo del rango de trabajo, desde la posición inicial la garra **solo se puede mover hacia el rango**, o sea cerrando. El primer "abrir" (LT) después de prender lleva la garra de 0 a `kOpenPos`: se mueve en el sentido de cerrar hasta llegar a la posición abierta.
+
+### Cómo sabe si agarró una pieza
+
+Solo con la **corriente** del motor. Cuando la garra aprieta algo, el motor se frena y la corriente sube (un "pico"). Al comer (RT):
+
+1. La garra cierra hacia `kClosedPos`.
+2. Los primeros `kGrabIgnoreSeconds` (0.25 s) ignora la corriente: al arrancar, todo motor pide mucha corriente aunque no tenga pieza.
+3. **Si hay pico** (corriente ≥ `kGrabCurrentAmps` durante `kGrabDebounceSeconds`): **tiene pieza.** Pasa a `HOLDING`: deja de buscar `kClosedPos` y solo aprieta con un voltaje fijo y bajo (`kHoldVolts`), lo justo para que la pieza no se caiga.
+4. **Si llega a `kClosedPos` sin pico:** **falló, no hay pieza.** La garra vuelve a abrir sola.
+5. **Si pasan `kCloseTimeoutSeconds` (3 s) sin ninguna de las dos:** por seguridad, vuelve a abrir.
+6. Ya con pieza, **si la garra llega a `kClosedPos`** es que la pieza se salió (se cerró por completo): vuelve a abrir sola.
+
+**El piloto siempre puede abrir con LT**, también con pieza (menos en `FAULT`).
+
+### Constantes de la garra (`IntakeConstants`)
+
+| Qué es | Constante | Default | Etiqueta |
+|---|---|---|---|
+| CAN ID del Kraken X44 | `kMotorId` | `23` | PROVISIONAL |
+| Bus CAN de la garra | `kCanBus` | `"rio"` | PROVISIONAL |
+| Confirmar que el ID ya se verificó | `kCanIdConfirmed` | `false` | PROVISIONAL |
+| Invertir el motor (cambiar si con voltaje positivo la garra **abre**) | `kInverted` | `false` | PROVISIONAL |
+| Modo calibración (solo manual, sin detección de pieza) | `kCalibration` | `true` | Cambiar a `false` al terminar de calibrar |
+| Rango absoluto: mínimo / máximo (vueltas) | `kAbsMinPos` / `kAbsMaxPos` | `0.0` / `0.90` | PROVISIONAL |
+| Rango de trabajo: mínimo / máximo (vueltas) | `kWorkMinPos` / `kWorkMaxPos` | `0.4448` / `0.86` | PROVISIONAL |
+| Posición abierta / cerrada sin pieza (vueltas) | `kOpenPos` / `kClosedPos` | `0.4448` / `0.8281` | PROVISIONAL |
+| Error máximo para decir "llegó" (vueltas) | `kPosTolerance` | `0.01` | SUGERIDO |
+| kP: voltios por vuelta de error | `kP` | `5.0` | SUGERIDO |
+| Tope de voltaje al abrir y cerrar | `kMoveMaxVolts` | `1.5` | SUGERIDO |
+| Voltaje fijo al cerrar (comer) | `kCloseVolts` | `0.8` | SUGERIDO |
+| Voltaje de apriete con pieza | `kHoldVolts` | `0.5` | SUGERIDO |
+| Voltaje del manual en calibración | `kManualVolts` | `0.6` | SUGERIDO |
+| Zona de frenado antes de un límite (vueltas) / voltaje mínimo en el límite | `kLimitSlowZonePos` / `kLimitCreepVolts` | `0.15` / `0.3` | SUGERIDO |
+| Tope absoluto de voltaje (código y TalonFX) | `kMaxVolts` | `4.0` | SUGERIDO |
+| Corriente que cuenta como "pieza" (A) | `kGrabCurrentAmps` | `14.0` | PROVISIONAL |
+| Tiempo que debe durar el pico (s) | `kGrabDebounceSeconds` | `0.1` | SUGERIDO |
+| Tiempo inicial en que se ignora la corriente (s) | `kGrabIgnoreSeconds` | `0.25` | SUGERIDO |
+| Tiempo máximo cerrando (s) | `kCloseTimeoutSeconds` | `3.0` | SUGERIDO |
+| Tiempo máximo para abrir; si no llega, deja de empujar (s) | `kOpenTimeoutSeconds` | `3.0` | SUGERIDO |
+| Límite de corriente (stator / supply, A) | `kStatorCurrentLimitAmps` / `kSupplyCurrentLimitAmps` | `25` / `20` | SUGERIDO |
+| Temperatura máxima del motor (°C) | `kMaxTempCelsius` | `80.0` | SUGERIDO |
+| Simulación: qué tan rápido se mueve la garra falsa | `kSimVoltsPerRotPerSec` | `0.05` | Solo simulación |
+
+**kP en palabras:** al abrir o cerrar, el voltaje es `kP × error`, con tope de `kMoveMaxVolts`. Con `kP = 0.5`, 4 vueltas de error dan 2 V y 6 o más dan el tope de 3 V.
+
+`kGrabCurrentAmps` tiene que quedar **debajo** de `kStatorCurrentLimitAmps`: el TalonFX nunca deja pasar más corriente que su límite, así que un umbral más alto nunca se alcanzaría.
+
+Reglas de configuración de la garra:
+
+- Si `kMotorId` está fuera de 0..62, **o se repite con los TalonFX del brazo** (`kLeaderMotorId`, `kFollowerMotorId`), o si los rangos no están en el orden de arriba, la garra **se bloquea** (usa una garra falsa), sale un error en el Driver Station y `Config/OK` queda en `false`.
+- Si `kCanIdConfirmed` es `false` o `kCalibration` es `true`, solo avisa (y `Config/OK` también queda en `false`).
+
+### Estados
+
+| Estado | Qué hace el motor | Cómo sale |
+|---|---|---|
+| `NEUTRAL` | Neutro con brake. Es el estado al prender y al habilitar: **la garra no se mueve sola al habilitar**, espera al piloto | LT → `OPENING`. RT → `CLOSING`. En calibración, cualquier gatillo → `MANUAL` |
+| `OPENING` | Va a `kOpenPos` (voltaje = `kP × error`, tope `kMoveMaxVolts`) | Llega (dentro de `kPosTolerance`) → `OPEN` |
+| `OPEN` | Neutro con brake. Garra abierta | RT → `CLOSING` |
+| `CLOSING` | Cierra con voltaje fijo `kCloseVolts` hacia `kClosedPos`, vigilando la corriente | Pico de corriente → `HOLDING`. Llega sin pico, o pasan `kCloseTimeoutSeconds` → `OPENING`. LT → `OPENING` |
+| `HOLDING` | **Tiene pieza.** Voltaje fijo `kHoldVolts` hacia cerrar; ya no busca `kClosedPos` | LT → `OPENING`. Llega a `kClosedPos` (pieza perdida) → `OPENING` |
+| `MANUAL` | Solo en calibración: ±`kManualVolts` mientras mantienes el gatillo. Sin detección de pieza | Al soltar, motor en neutro |
+| `FAULT` | Falla. Motor en neutro. Rechaza todo, incluso abrir | **Solo deshabilitando** |
+
+En calibración no existen `OPENING`, `CLOSING` ni `HOLDING`: los gatillos se vuelven manual.
+
+### Reglas y seguridades
+
+1. **Modo calibración** (`kCalibration = true`): RT cierra y LT abre a mano mientras los mantienes. Sin detección de pieza. Solo limita el **rango absoluto**.
+2. Todo voltaje pasa por una sola función de límites (`limitVolts`), en todos los estados:
+   - Tope de ±`kMaxVolts` (4 V). El TalonFX tiene el mismo tope por su cuenta.
+   - **En calibración:** abrir bloqueado si la posición está en `kAbsMinPos` o menos; cerrar bloqueado si está en `kAbsMaxPos` o más.
+   - **En normal:** abrir bloqueado si la posición está en `kWorkMinPos` o menos; cerrar bloqueado si está en `kWorkMaxPos` o más.
+3. **Fallas que mandan a `FAULT`:** temperatura ≥ `kMaxTempCelsius`, o la configuración del TalonFX no se aplicó, o el motor no responde (`Garra/MotorOK` en `false`).
+4. **Deshabilitado = motor en neutro** (con brake). Al deshabilitar, `FAULT` se limpia. Si estaba en `HOLDING`, **se queda en `HOLDING`**: al volver a habilitar sigue apretando. Así el paso de autónomo a teleop no suelta la pieza. Cualquier otro estado vuelve a `NEUTRAL`.
+5. Límites de corriente, tope de voltaje, soft limits del rango absoluto y brake viven **dentro del TalonFX** y siguen activos aunque el código se trabe. Los soft limits se graban **después** de poner el cero, así que dependen de que la garra estuviera en su posición inicial al arrancar.
+6. Si la configuración del TalonFX no se aplica, sale un error en el Driver Station y la garra **no se mueve** (manda neutro).
+
+**Cómo salir de `FAULT`:** deshabilita y vuelve a habilitar. Antes, mira la causa: `Garra/TempC` y `Garra/MotorOK`. Si la causa sigue, la garra vuelve a `FAULT` en cuanto habilitas. Si fue temperatura, deja que el motor se enfríe.
+
+### Qué verás en Elastic
+
+Todas las claves de la garra empiezan con `Garra/`. Las más importantes están en negrita.
+
+| Clave | Qué muestra |
+|---|---|
+| **`Garra/Estado`** | **`NEUTRAL`, `OPENING`, `OPEN`, `CLOSING`, `HOLDING`, `MANUAL` o `FAULT`** |
+| `Garra/Calibracion` | `true` si está en modo calibración (solo manual) |
+| **`Garra/PosicionRot`** | **Posición en vueltas del motor. 0 = posición inicial al prender, positivo = cerrar** |
+| `Garra/MetaRot` | A qué posición va al abrir o cerrar |
+| `Garra/ErrorRot` | `MetaRot` menos `PosicionRot` |
+| `Garra/VelocidadRps` | Velocidad del motor (vueltas/s) |
+| `Garra/Voltios` | Voltaje que el código manda, ya con todos los límites |
+| `Garra/VoltiosMotor` | Voltaje que de verdad aplica el motor |
+| **`Garra/Corriente`** | **Corriente del motor en A. De aquí sale `kGrabCurrentAmps`** |
+| `Garra/TempC` | Temperatura del motor (°C) |
+| **`Garra/TienePieza`** | **`true` en `HOLDING`** |
+| `Garra/PicoCorriente` | `true` si en este ciclo la corriente está en `kGrabCurrentAmps` o más |
+| `Garra/AbrirBloqueado` | `true` si ahorita no se permite voltaje para abrir |
+| `Garra/CerrarBloqueado` | `true` si ahorita no se permite voltaje para cerrar |
+| `Garra/EnRangoDeTrabajo` | `true` si la posición está dentro de `kWorkMinPos`..`kWorkMaxPos` |
+| `Garra/MotorOK` | `false` si la configuración no se aplicó o el motor no responde (manda a `FAULT`) |
+| `Garra/PonerCero` | Botón: ponlo en `true` **con el robot deshabilitado** y la posición actual se vuelve 0. Regresa solo a `false`. Habilitado se ignora |
+| `Garra/Config/Invertido` | Valor de `kInverted` |
+| `Garra/Config/AbsMin` / `Garra/Config/AbsMax` | Valores de `kAbsMinPos` / `kAbsMaxPos` |
+| `Garra/Config/TrabajoMin` / `Garra/Config/TrabajoMax` | Valores de `kWorkMinPos` / `kWorkMaxPos` |
+| `Garra/Config/Abierta` / `Garra/Config/Cerrada` | Valores de `kOpenPos` / `kClosedPos` |
+| `Garra/Config/CorrientePieza` | Valor de `kGrabCurrentAmps` |
+
+Las claves `Garra/Config/...` se publican una vez al arrancar, igual que las del brazo: sirven para confirmar que el robot tiene el código que crees.
+
+### Procedimiento de calibración
+
+La garra **arranca en modo calibración** (`kCalibration = true`). Sigue los pasos **en orden**. Cambia un solo valor a la vez, haz deploy y anota qué pasó. El deploy conserva el cero; solo se pone al encender el robot.
+
+**Seguridad, siempre:**
+
+- **Nadie con las manos en la garra** mientras el robot está habilitado. Aprieta fuerte.
+- Una persona tiene la tarea de **deshabilitar** el robot, con la mano en el botón.
+- Mientras no midas el rango real, los límites (0..100) son de ejemplo: **la garra puede llegar a su tope mecánico antes**. Mueve con toques cortos y mira la garra, no solo el dashboard.
+
+1. **Confirma el ID.** En Phoenix Tuner revisa que el Kraken X44 sea **ID 23** y en qué bus está (`kCanBus`). Que no se repita con los del brazo (20, 21). Corrige `kMotorId` si no coincide y luego cambia `kCanIdConfirmed` a `true`. `Garra/MotorOK` debe marcar `true`.
+2. **El cero.** Con el robot apagado, pon la garra en su **posición inicial**. Prende el robot: `Garra/PosicionRot` debe marcar **0**. Si no, pon la garra en su posición inicial y usa `Garra/PonerCero` con el robot deshabilitado.
+3. **Sentido del motor (robot habilitado, en teleop).** Da **un toque corto** a RT (cerrar). Si la garra **abre**, o si `Garra/PosicionRot` **baja**: deshabilita, cambia `kInverted` y haz deploy. Al invertir, la posición cambia de signo: regresa la garra a su posición inicial y usa `Garra/PonerCero`. Revisa que `Garra/Config/Invertido` muestre el valor nuevo.
+4. **Topes mecánicos → rango absoluto.** Con RT y LT, en toques cortos, lleva la garra a su tope de cerrar y a su tope de abrir, y lee `Garra/PosicionRot` en cada uno. Escribe en `kAbsMinPos` / `kAbsMaxPos` valores **un poco adentro** de esos topes (margen de unas vueltas). Si la garra se detiene y `Garra/CerrarBloqueado` marca `true` antes de llegar al tope, el tope está más lejos que `kAbsMaxPos`: súbelo un poco, haz deploy y vuelve a medir con cuidado.
+5. **Abierta y cerrada → rango de trabajo.** Lleva la garra a la posición **abierta** que quieres usar y lee `Garra/PosicionRot`: ese es `kOpenPos`. Ciérrala **sin pieza** hasta donde quieres que cierre y léela: ese es `kClosedPos`. Pon `kWorkMinPos` un poco por debajo de `kOpenPos` y `kWorkMaxPos` un poco por encima de `kClosedPos`. Revisa el orden: `kAbsMinPos ≤ kWorkMinPos ≤ kOpenPos < kClosedPos ≤ kWorkMaxPos ≤ kAbsMaxPos`. Si no, la garra se bloquea y `Config/OK` queda en `false`.
+6. **Corriente de pieza.** Cierra con RT **sin pieza** y anota `Garra/Corriente` mientras se mueve libre. Luego pon una pieza y ciérrala sobre ella con RT, y anota `Garra/Corriente` mientras aprieta. Escribe en `kGrabCurrentAmps` un valor **entre los dos** (más o menos a la mitad), siempre debajo de `kStatorCurrentLimitAmps`. Revisa que `Garra/Config/CorrientePieza` muestre tu valor.
+7. **Sal de calibración y prueba comer.**
+   - Pon `kCalibration = false` y haz deploy. `Garra/Calibracion` debe marcar `false`.
+   - LT: la garra va a la posición abierta y `Garra/Estado` pasa a `OPEN`.
+   - **Sin pieza**, RT: la garra cierra, llega a `kClosedPos` y **vuelve a abrir sola**. Si en vez de eso pasa a `HOLDING`, `kGrabCurrentAmps` está muy bajo: súbelo.
+   - **Con pieza**, RT: `Garra/Estado` debe pasar a `HOLDING` y `Garra/TienePieza` a `true`. Si llega a cerrar y reabre, `kGrabCurrentAmps` está muy alto: bájalo (mira `Garra/PicoCorriente` y `Garra/Corriente`).
+   - **Afina `kHoldVolts`:** el mínimo que **no suelte la pieza**. Más voltaje aprieta más, pero calienta el motor.
+   - Con la pieza agarrada, aprieta LT: la garra debe abrir.
+   - Vigila **`Garra/TempC`** mientras sostiene la pieza un rato. Si sube rápido, baja `kHoldVolts`.
+
+### Preguntas abiertas para el alumno
+
+- **Rango real:** ¿cuántas vueltas del motor hay entre la posición inicial, la abierta, la cerrada y los topes?
+- **Corriente de pieza:** ¿hay una diferencia clara entre moverse libre y apretar la pieza? Si no, la detección no va a ser confiable.
+- **Apriete:** ¿cuál es el `kHoldVolts` mínimo que sostiene la pieza sin calentar el motor?
+- **Posición inicial:** ¿cómo se asegura el equipo de que la garra quede siempre en el mismo lugar antes de prender?
+
+## 12. Limitaciones conocidas
 
 - Sin encoders ni giroscopio en el chasis. No hay odometría, distancias en metros ni control de rumbo.
 - Tiempo no es distancia. El auto de 3 s al 40 % cambia con batería, piso y peso.
@@ -440,5 +640,9 @@ El brazo **arranca en modo calibración** (`kCalibration = true`). Sigue los pas
 - El brazo no tiene corte por temperatura. Lo protegen los límites de corriente y la detección de atasco.
 - Los valores de PID y feedforward del brazo son **calculados y sin probar**. Hay que ajustarlos con el procedimiento de la sección 10.
 - Los límites por ángulo, TOF, switch y atasco del brazo los aplica el código: si el loop se traba, solo quedan los límites del TalonFX (corriente, voltaje, brake).
+- La garra solo tiene el encoder relativo del motor. **Si no está en su posición inicial al encender el robot, el cero queda mal** y con él todos sus rangos y los soft limits del TalonFX. No hay sensor que lo detecte.
+- La detección de pieza de la garra es **solo por corriente**, con un umbral provisional (`kGrabCurrentAmps`). Una pieza muy blanda puede no dar pico, y un atorón puede parecer pieza. Hay que ajustarla en el robot.
+- Los rangos y posiciones de la garra (0..100, 20..80, 25 y 75) son de ejemplo hasta medirlos con el procedimiento de la sección 11.
+- El rango de trabajo y la detección de pieza de la garra los aplica el código. Si el loop se traba, solo quedan los límites del TalonFX (corriente, voltaje, soft limits del rango absoluto, brake).
 - La simulación y los tests no sustituyen la prueba física supervisada.
 - Ninguna configuración de software sustituye las medidas de seguridad eléctrica y mecánica.

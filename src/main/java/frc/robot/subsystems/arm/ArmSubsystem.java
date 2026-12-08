@@ -80,6 +80,8 @@ public class ArmSubsystem extends SubsystemBase {
     private boolean motorOffsetSet = false;
     // Para avisar una sola vez cuando el TOF se desconecta
     private boolean tofWarned = false;
+    // Causa de la ultima entrada a BREAK; no se borra al deshabilitar
+    private String lastFault = "NINGUNA";
 
     // Lecturas del ciclo: se leen una vez y todo el ciclo usa las mismas
     private double rawEncoderDeg = 0.0;
@@ -251,8 +253,13 @@ public class ArmSubsystem extends SubsystemBase {
     }
 
     // Entra a BREAK. descend = bajar lento (atasco calibrado); si no, motor en neutro
-    private void enterBreak(boolean descend) {
+    private void enterBreak(boolean descend, String cause) {
         if (state != State.BREAK) {
+            // Se guarda la causa con los datos del momento: BREAK se limpia al deshabilitar,
+            // pero esto se queda en el dashboard y en el log del Driver Station
+            lastFault = String.format("%s | angulo %.1f, meta %.1f, voltios %.2f, corriente %.1f A, t=%.1f s",
+                    cause, angleDeg, getGoalDeg(), appliedVolts, leaderCurrentAmps, Timer.getFPGATimestamp());
+            DriverStation.reportWarning("Brazo en BREAK: " + lastFault, false);
             faultTimer.restart();
             faultStartDeg = angleDeg;
             faultSetpointDeg = angleDeg;
@@ -313,14 +320,18 @@ public class ArmSubsystem extends SubsystemBase {
 
     // Encoder sin lectura o los dos limites a la vez: neutro de inmediato. Atasco: BREAK
     private void checkFaults() {
-        if (!encoderOk || (lowerLimit && backSwitch)) {
-            enterBreak(false);
+        if (!encoderOk) {
+            enterBreak(false, "ENCODER SIN LECTURA");
+            return;
+        }
+        if (lowerLimit && backSwitch) {
+            enterBreak(false, "TOF Y SWITCH DE ATRAS A LA VEZ");
             return;
         }
         if (state != State.BREAK && isJamDetected()) {
             jammed = true;
             // En calibracion no hay angulo confiable para bajar: solo se apaga
-            enterBreak(!calibration);
+            enterBreak(!calibration, "ATASCO");
         }
     }
 
@@ -550,6 +561,7 @@ public class ArmSubsystem extends SubsystemBase {
         SmartDashboard.putBoolean(kPrefix + "TofConectado", tofConnected);
         SmartDashboard.putBoolean(kPrefix + "EncoderOK", encoderOk);
         SmartDashboard.putBoolean(kPrefix + "Atasco", jammed);
+        SmartDashboard.putString(kPrefix + "UltimaFalla", lastFault);
         SmartDashboard.putBoolean(kPrefix + "SubirBloqueado", upBlocked());
         SmartDashboard.putBoolean(kPrefix + "BajarBloqueado", downBlocked());
     }

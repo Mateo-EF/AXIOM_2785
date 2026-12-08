@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import frc.robot.Constants.ArmConstants;
 import frc.robot.Constants.DriveConstants;
+import frc.robot.Constants.IntakeConstants;
 import frc.robot.Constants.OperatorConstants;
 import frc.robot.Constants.SubsystemFlags;
 
@@ -33,12 +34,13 @@ public class ConstantsTest {
         assertEquals(ids.length, seen.size(), "hay IDs duplicados");
     }
 
-    // Ningun ID CAN se repite entre chasis y brazo (motores y CANcoder)
+    // Ningun ID CAN se repite entre chasis, brazo (motores y CANcoder) y garra
     @Test
     public void allRobotCanIdsAreUniqueAndInRange() {
         int[] ids = {DriveConstants.kLeftLeaderId, DriveConstants.kLeftFollowerId,
             DriveConstants.kRightLeaderId, DriveConstants.kRightFollowerId,
-            ArmConstants.kLeaderMotorId, ArmConstants.kFollowerMotorId, ArmConstants.kEncoderId};
+            ArmConstants.kLeaderMotorId, ArmConstants.kFollowerMotorId, ArmConstants.kEncoderId,
+            IntakeConstants.kMotorId};
         Set<Integer> seen = new HashSet<>();
         for (int id : ids) {
             assertTrue(id >= 0 && id <= 62, "ID fuera de rango: " + id);
@@ -115,7 +117,55 @@ public class ConstantsTest {
     // Cada bandera apagada genera exactamente un aviso
     @Test
     public void disabledSubsystemFlagsAreReported() {
-        int disabled = (SubsystemFlags.kDriveEnabled ? 0 : 1) + (SubsystemFlags.kArmEnabled ? 0 : 1);
+        int disabled = (SubsystemFlags.kDriveEnabled ? 0 : 1) + (SubsystemFlags.kArmEnabled ? 0 : 1)
+                + (SubsystemFlags.kIntakeEnabled ? 0 : 1);
         assertEquals(disabled, SubsystemFlags.validate().size());
+    }
+
+    // --- Garra ---
+
+    @Test
+    public void intakeConstantsHaveNoBlockingErrors() {
+        assertTrue(IntakeConstants.blockingErrors().isEmpty(), IntakeConstants.blockingErrors().toString());
+        int warnings = (IntakeConstants.kCanIdConfirmed ? 0 : 1) + (IntakeConstants.kCalibration ? 1 : 0);
+        assertEquals(warnings, IntakeConstants.validate().size());
+    }
+
+    // El TalonFX de la garra no comparte ID con los TalonFX del brazo
+    @Test
+    public void intakeMotorIdIsValidAndDifferentFromArm() {
+        assertTrue(IntakeConstants.kMotorId >= 0 && IntakeConstants.kMotorId <= 62);
+        assertTrue(IntakeConstants.kMotorId != ArmConstants.kLeaderMotorId);
+        assertTrue(IntakeConstants.kMotorId != ArmConstants.kFollowerMotorId);
+    }
+
+    // kAbsMin <= kWorkMin <= kOpenPos < kClosedPos <= kWorkMax <= kAbsMax
+    @Test
+    public void intakeRangesAreOrdered() {
+        assertTrue(IntakeConstants.rangesAreOrdered());
+        assertTrue(IntakeConstants.kAbsMinPos <= IntakeConstants.kWorkMinPos);
+        assertTrue(IntakeConstants.kWorkMinPos <= IntakeConstants.kOpenPos);
+        assertTrue(IntakeConstants.kOpenPos < IntakeConstants.kClosedPos);
+        assertTrue(IntakeConstants.kClosedPos <= IntakeConstants.kWorkMaxPos);
+        assertTrue(IntakeConstants.kWorkMaxPos <= IntakeConstants.kAbsMaxPos);
+        // El cero (posicion inicial) queda dentro del rango absoluto
+        assertTrue(IntakeConstants.kAbsMinPos <= 0.0 && 0.0 <= IntakeConstants.kAbsMaxPos);
+        assertTrue(IntakeConstants.kPosTolerance > 0.0
+                && IntakeConstants.kPosTolerance < IntakeConstants.kClosedPos - IntakeConstants.kOpenPos);
+    }
+
+    // Voltajes y corrientes coherentes: todo por debajo del tope; la pieza se puede detectar
+    @Test
+    public void intakeVoltageAndCurrentLimitsAreSafe() {
+        assertTrue(IntakeConstants.kMaxVolts > 0.0 && IntakeConstants.kMaxVolts <= 12.0);
+        assertTrue(IntakeConstants.kMoveMaxVolts > 0.0 && IntakeConstants.kMoveMaxVolts <= IntakeConstants.kMaxVolts);
+        assertTrue(IntakeConstants.kHoldVolts > 0.0 && IntakeConstants.kHoldVolts <= IntakeConstants.kMaxVolts);
+        assertTrue(IntakeConstants.kManualVolts > 0.0 && IntakeConstants.kManualVolts <= IntakeConstants.kMaxVolts);
+        assertTrue(IntakeConstants.kGrabCurrentAmps > 0.0
+                && IntakeConstants.kGrabCurrentAmps <= IntakeConstants.kStatorCurrentLimitAmps,
+                "la pieza nunca se detectaria con la corriente topada");
+        assertTrue(IntakeConstants.kGrabIgnoreSeconds < IntakeConstants.kCloseTimeoutSeconds);
+        assertTrue(IntakeConstants.kMaxTempCelsius > 0.0);
+        assertTrue(OperatorConstants.kTriggerThreshold > 0.0 && OperatorConstants.kTriggerThreshold < 1.0);
     }
 }

@@ -23,9 +23,10 @@ public final class Constants {
 
         private SubsystemFlags() {}
 
-        public static final boolean kDriveEnabled = false;   // chasis
+        public static final boolean kDriveEnabled = true;   // chasis
         public static final boolean kArmEnabled = true;     // brazo
-        // Subsistema nuevo (p. ej. intake): agrega aqui kIntakeEnabled y su aviso en validate()
+        public static final boolean kIntakeEnabled = true;  // garra (intake)
+        // Subsistema nuevo: agrega aqui su bandera y su aviso en validate()
 
         // Avisos para el Driver Station: un mecanismo apagado no debe pasar desapercibido
         public static List<String> validate() {
@@ -35,6 +36,9 @@ public final class Constants {
             }
             if (!kArmEnabled) {
                 problems.add("Brazo apagado por bandera (SubsystemFlags.kArmEnabled = false)");
+            }
+            if (!kIntakeEnabled) {
+                problems.add("Garra apagada por bandera (SubsystemFlags.kIntakeEnabled = false)");
             }
             return problems;
         }
@@ -266,6 +270,124 @@ public final class Constants {
         }
     }
 
+    public static final class IntakeConstants {
+
+        private IntakeConstants() {}
+
+        // Un Kraken X44 (TalonFX, Phoenix 6). Su unico sensor es el encoder relativo del rotor  [PROVISIONAL]
+        public static final int kMotorId = 30;
+        // "rio" = bus CAN del roboRIO; si va en un CANivore, aqui va su nombre  [PROVISIONAL]
+        public static final String kCanBus = "rio";
+        // Cambiar a true despues de verificar el ID en Phoenix Tuner  [PROVISIONAL]
+        public static final boolean kCanIdConfirmed = true;
+
+        // Marcador del cero: /tmp del roboRIO se borra al apagarlo y sobrevive a deploys. Asi el
+        // cero se pone al encender el robot; un deploy o reinicio de codigo lo conserva
+        public static final String kZeroMarkerPath = "/tmp/garra_cero_listo";
+
+        // Cambiar si con voltaje positivo la garra ABRE (positivo debe ser cerrar)  [PROVISIONAL]
+        public static final boolean kInverted = false;
+
+        // True mientras se calibra: solo manual con los gatillos, sin abrir/cerrar automatico ni
+        // deteccion de pieza. Cambiar a false al terminar de calibrar
+        public static final boolean kCalibration = false;
+
+        // ----- Posiciones en vueltas del motor; 0 = posicion inicial al prender, positivo = cerrar -----
+        // Rango absoluto: nunca se sale de aqui (calibracion y soft limits del TalonFX)  [PROVISIONAL]
+        public static final double kAbsMinPos = 0.0;
+        public static final double kAbsMaxPos = 0.93408203;
+        // Rango de trabajo: en operacion normal la garra no sale de aqui una vez que entro.
+        // Medido en el robot: toda la carrera es menos de una vuelta del motor  [PROVISIONAL]
+        public static final double kWorkMinPos = 0.4448;
+        public static final double kWorkMaxPos = 0.86;
+        // Garra abierta y cerrada sin pieza (referencia de cierre)  [PROVISIONAL]
+        public static final double kOpenPos = 0.4448;
+        public static final double kClosedPos = 0.8281;   // [PROVISIONAL]
+        // Error maximo para decir "llego" (vueltas)  [SUGERIDO]
+        public static final double kPosTolerance = 0.01;
+
+        // Control proporcional: voltios por vuelta de error  [SUGERIDO]
+        public static final double kP = 5.0;
+        // Tope de voltaje al abrir y cerrar  [SUGERIDO]
+        public static final double kMoveMaxVolts = 1.5;
+        // Voltaje fijo al cerrar (comer). Fijo y no proporcional: la fuerza al tocar la pieza no
+        // debe depender de que tan cerca quede de kClosedPos  [SUGERIDO]
+        public static final double kCloseVolts = 0.8;
+        // Apriete fijo con pieza (positivo = cerrar): lo minimo que no suelte la pieza  [SUGERIDO]
+        public static final double kHoldVolts = 0.7;
+        // Voltaje del manual en calibracion  [SUGERIDO]
+        public static final double kManualVolts = 0.6;
+        // Zona de frenado: a menos de esta distancia (vueltas) de un limite, el voltaje hacia ese
+        // limite baja en rampa hasta kLimitCreepVolts. La carrera es de menos de una vuelta: sin
+        // esto la garra llega rapido al limite y lo pasa por inercia  [SUGERIDO]
+        public static final double kLimitSlowZonePos = 0.15;
+        public static final double kLimitCreepVolts = 0.3;   // [SUGERIDO]
+        // Tope absoluto de voltaje, tambien dentro del TalonFX  [SUGERIDO]
+        public static final double kMaxVolts = 4.0;
+
+        // Pieza: corriente alta sostenida mientras cierra. Medido en el robot: libre hasta 10 A
+        // de pico, apretando la pieza (en 0.7466 vueltas) 19 A  [PROVISIONAL]
+        public static final double kGrabCurrentAmps = 14.0;
+        public static final double kGrabDebounceSeconds = 0.1;   // [SUGERIDO]
+        // Ignora el pico de corriente del arranque al empezar a cerrar  [SUGERIDO]
+        public static final double kGrabIgnoreSeconds = 0.25;
+        // Si en este tiempo no agarra ni llega a cerrada, vuelve a abrir  [SUGERIDO]
+        public static final double kCloseTimeoutSeconds = 3.0;
+        // Si en este tiempo no termina de abrir (algo la traba), deja de empujar  [SUGERIDO]
+        public static final double kOpenTimeoutSeconds = 3.0;
+
+        // Stator: limita torque y calor (tambien el apriete). Supply: protege bateria  [SUGERIDO]
+        public static final double kStatorCurrentLimitAmps = 25.0;
+        public static final double kSupplyCurrentLimitAmps = 20.0;   // [SUGERIDO]
+        // Temperatura del motor que manda a FAULT  [SUGERIDO]
+        public static final double kMaxTempCelsius = 80.0;
+
+        // Solo simulacion: velocidad (vueltas/s) = voltios / esto
+        public static final double kSimVoltsPerRotPerSec = 2.0;
+
+        // Errores que bloquean la garra: ID fuera de rango o repetido con el brazo, rangos en desorden
+        public static List<String> blockingErrors() {
+            List<String> errors = new ArrayList<>();
+            if (kMotorId < 0 || kMotorId > 62) {
+                errors.add("Garra: ID CAN fuera de rango 0..62: " + kMotorId);
+            }
+            if (kMotorId == ArmConstants.kLeaderMotorId || kMotorId == ArmConstants.kFollowerMotorId) {
+                errors.add("Garra: ID CAN repetido con un motor del brazo: " + kMotorId);
+            }
+            if (!rangesAreOrdered()) {
+                errors.add("Garra: rangos fuera de orden; debe cumplirse kAbsMinPos <= kWorkMinPos"
+                        + " <= kOpenPos < kClosedPos <= kWorkMaxPos <= kAbsMaxPos");
+            }
+            return errors;
+        }
+
+        // kAbsMin <= kWorkMin <= kOpenPos < kClosedPos <= kWorkMax <= kAbsMax
+        public static boolean rangesAreOrdered() {
+            return kAbsMinPos <= kWorkMinPos
+                    && kWorkMinPos <= kOpenPos
+                    && kOpenPos < kClosedPos
+                    && kClosedPos <= kWorkMaxPos
+                    && kWorkMaxPos <= kAbsMaxPos;
+        }
+
+        // True si hay errores que impiden usar la garra real
+        public static boolean hasBlockingErrors() {
+            return !blockingErrors().isEmpty();
+        }
+
+        // Todos los problemas: errores bloqueantes mas avisos (ID sin confirmar, calibracion)
+        public static List<String> validate() {
+            List<String> problems = blockingErrors();
+            if (!kCanIdConfirmed) {
+                problems.add("Garra: el ID CAN no esta confirmado (kCanIdConfirmed = false)");
+            }
+            if (kCalibration) {
+                problems.add("Garra: modo calibracion activo (kCalibration = true), solo manual");
+            }
+            return problems;
+        }
+    }
+
     public static final class OperatorConstants {
 
         private OperatorConstants() {}
@@ -289,6 +411,10 @@ public final class Constants {
         public static final int kArmManualButton = XboxController.Button.kStart.value;
         // El Xbox lee negativo al empujar el stick hacia arriba  [SUGERIDO]
         public static final boolean kInvertArmAxis = true;
+
+        // Garra: gatillo derecho (RT) = comer/cerrar, izquierdo (LT) = abrir. Cuenta como
+        // presionado arriba de este valor (0 a 1)  [SUGERIDO]
+        public static final double kTriggerThreshold = 0.5;
     }
 
     public static final class AutoConstants {
