@@ -37,8 +37,8 @@ public class ArmSubsystemTest {
     private static final double kOvershootMarginDeg = 0.05;
     // Tiempo suficiente para que el perfil llegue a cualquier nivel, con margen
     private static final double kTravelSeconds =
-            (ArmConstants.kMaxAngleDeg - ArmConstants.kMinAngleDeg) / ArmConstants.kMaxVelDegPerSec
-                    + ArmConstants.kMaxVelDegPerSec / ArmConstants.kMaxAccelDegPerSecSq + 1.5;
+            (ArmConstants.kMaxAngleDeg - ArmConstants.kMinAngleDeg) / ArmConstants.kMaxVelDownDegPerSec
+                    + ArmConstants.kMaxVelDownDegPerSec / ArmConstants.kMaxAccelDownDegPerSecSq + 1.5;
 
     private ArmIOSim io;
     private ArmSubsystem arm;
@@ -65,7 +65,8 @@ public class ArmSubsystemTest {
 
     private void createArm(boolean calibration) {
         CommandScheduler.getInstance().unregisterAllSubsystems();
-        arm = new ArmSubsystem(io, calibration);
+        // Las pruebas de calibracion asumen el modo clasico: sin limites por angulo
+        arm = new ArmSubsystem(io, calibration, false);
     }
 
     private void setEnabled(boolean enabled) {
@@ -99,7 +100,8 @@ public class ArmSubsystemTest {
     private void placeArmAt(double deg) {
         setEnabled(false);
         io.setAngleDeg(deg);
-        runFor(kLoopSeconds);
+        // Espera a que el filtro del TOF suelte el limite de abajo
+        runFor(ArmConstants.kTofHoldSeconds + 2 * kLoopSeconds);
         setEnabled(true);
         runFor(kLoopSeconds);
     }
@@ -293,6 +295,82 @@ public class ArmSubsystemTest {
         assertTrue(SmartDashboard.getNumber("Brazo/TofRangoMm", Double.NaN) > ArmConstants.kTofDetectMm);
     }
 
+    // La lectura del TOF parpadea: el limite se activa al instante y aguanta los huecos cortos;
+    // solo se suelta tras kTofHoldSeconds seguidos sin ver el brazo
+    @Test
+    public void tofFlickerDoesNotReleaseLowerLimit() {
+        placeArmAt(ArmConstants.kPositionMidDeg);
+        assertFalse(SmartDashboard.getBoolean("Brazo/LimiteAbajoTOF", true));
+        io.setLowerLimitOverride(true);
+        runFor(kLoopSeconds);
+        assertTrue(SmartDashboard.getBoolean("Brazo/LimiteAbajoTOF", false), "no se activo al instante");
+        for (int i = 0; i < 20; i++) {
+            io.setLowerLimitOverride(i % 2 == 0 ? Boolean.FALSE : Boolean.TRUE);
+            runFor(2 * kLoopSeconds);
+            assertTrue(SmartDashboard.getBoolean("Brazo/LimiteAbajoTOF", false), "parpadeo en ciclo " + i);
+        }
+        arm.setManual(-1.0);
+        runFor(kLoopSeconds);
+        assertTrue(io.getVolts() >= 0.0, "bajo con el limite activo: " + io.getVolts());
+        io.setLowerLimitOverride(false);
+        runFor(ArmConstants.kTofHoldSeconds + 2 * kLoopSeconds);
+        assertFalse(SmartDashboard.getBoolean("Brazo/LimiteAbajoTOF", true), "no se solto");
+    }
+
+    // Calibracion con limites por angulo: el encoder bloquea bajar en el minimo y subir en el
+    // maximo aunque el TOF y el switch no marquen nada; siguen sin funcionar los niveles
+    @Test
+    public void calibrationWithEncoderLimitsBlocksAtMinAndMax() {
+        CommandScheduler.getInstance().unregisterAllSubsystems();
+        arm = new ArmSubsystem(io, true, true);
+        io.setLowerLimitOverride(false);
+        io.setBackSwitchOverride(false);
+        placeArmAt(ArmConstants.kMinAngleDeg);
+        assertFalse(arm.requestPosition(State.MID));
+        arm.setManual(-1.0);
+        runFor(0.2);
+        assertTrue(io.getVolts() >= 0.0, "bajo debajo del minimo: " + io.getVolts());
+        assertTrue(SmartDashboard.getBoolean("Brazo/BajarBloqueado", false));
+        assertTrue(SmartDashboard.getBoolean("Brazo/LimitesPorAngulo", false));
+        arm.setManual(1.0);
+        runFor(kLoopSeconds);
+        assertEquals(ArmConstants.kManualMaxVolts, io.getVolts(), kEpsilon);
+        placeArmAt(ArmConstants.kMaxAngleDeg);
+        arm.setManual(1.0);
+        runFor(0.2);
+        assertTrue(io.getVolts() <= 0.0, "subio arriba del maximo: " + io.getVolts());
+        assertTrue(SmartDashboard.getBoolean("Brazo/SubirBloqueado", false));
+        // Sin TOF pero con limite por angulo: en medio del rango si se puede bajar
+        placeArmAt(ArmConstants.kPositionMidDeg);
+        io.setLowerLimitOverride(null);
+        io.setTofConnected(false);
+        arm.setManual(-1.0);
+        runFor(0.1);
+        assertTrue(io.getAngleDeg() < ArmConstants.kPositionMidDeg, "no bajo con limite por angulo");
+    }
+
+    // La bajada usa su propio perfil, mas lento que la subida
+    @Test
+    public void descentIsSlowerThanAscent() {
+        placeArmAt(ArmConstants.kPositionFloorDeg);
+        assertTrue(arm.requestPosition(State.UP));
+        double maxUp = 0.0;
+        for (int i = 0; i < (int) Math.round(kTravelSeconds / kLoopSeconds); i++) {
+            runFor(kLoopSeconds);
+            maxUp = Math.max(maxUp, io.getEncoderVelocityDegPerSec());
+        }
+        assertEquals(ArmConstants.kPositionUpDeg, io.getAngleDeg(), ArmConstants.kToleranceDeg);
+        assertTrue(arm.requestPosition(State.FLOOR));
+        double maxDown = 0.0;
+        for (int i = 0; i < (int) Math.round(kTravelSeconds / kLoopSeconds); i++) {
+            runFor(kLoopSeconds);
+            maxDown = Math.max(maxDown, -io.getEncoderVelocityDegPerSec());
+        }
+        assertEquals(ArmConstants.kPositionFloorDeg, io.getAngleDeg(), ArmConstants.kToleranceDeg);
+        assertTrue(maxUp > ArmConstants.kMaxVelDownDegPerSec * 1.2, "subida lenta: " + maxUp);
+        assertTrue(maxDown <= ArmConstants.kMaxVelDownDegPerSec * 1.15, "bajada rapida: " + maxDown);
+    }
+
     // TOF desconectado en calibracion: no es BREAK, pero no se permite bajar (no hay limite)
     @Test
     public void tofDisconnectedInCalibrationBlocksDown() {
@@ -382,7 +460,7 @@ public class ArmSubsystemTest {
     @Test
     public void manualStickIsSquared() {
         createArm(true);
-        io.setAngleDeg(ArmConstants.kMaxAngleDeg / 2.0);
+        placeArmAt(ArmConstants.kMaxAngleDeg / 2.0);
         double input = MathUtil.applyDeadband(0.5, ArmConstants.kManualDeadband);
         double expectedVolts = input * input * ArmConstants.kManualMaxVolts;
         arm.setManual(0.5);

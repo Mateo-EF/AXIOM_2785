@@ -23,7 +23,7 @@ public final class Constants {
 
         private SubsystemFlags() {}
 
-        public static final boolean kDriveEnabled = true;   // chasis
+        public static final boolean kDriveEnabled = false;   // chasis
         public static final boolean kArmEnabled = true;     // brazo
         // Subsistema nuevo (p. ej. intake): agrega aqui kIntakeEnabled y su aviso en validate()
 
@@ -139,9 +139,12 @@ public final class Constants {
         public static final int kBackSwitchDio = 0;
 
         // TOF (limite de abajo): detecta el brazo si la lectura es valida y menor a esto  [PROVISIONAL]
-        public static final double kTofDetectMm = 60.0;
+        public static final double kTofDetectMm = 400.0;
+        // La lectura del TOF parpadea (valida/invalida): el limite se activa al instante, pero
+        // solo se suelta si el sensor deja de ver el brazo todo este tiempo seguido  [SUGERIDO]
+        public static final double kTofHoldSeconds = 0.3;
         // Tiempo de muestreo del TOF en ms (modo Short)  [SUGERIDO]
-        public static final double kTofSampleMs = 24.0;
+        public static final double kTofSampleMs = 25.0;
 
         // ----- Banderas de sentido: se ajustan al calibrar (ver README) -----
         // Cambiar si con voltaje positivo el brazo BAJA  [PROVISIONAL]
@@ -154,9 +157,13 @@ public final class Constants {
         public static final boolean kSwitchPressedIsLow = true;
 
         // True mientras se calibra: sin niveles, solo manual y sin kG. Cambiar a false al terminar
-        public static final boolean kCalibration = true;
+        public static final boolean kCalibration = false;
+        // True: en calibracion tambien aplican los limites por angulo (kMinAngleDeg/kMaxAngleDeg).
+        // Solo ponerla en true cuando kEncoderOffsetDeg y kEncoderInverted ya esten bien; con el
+        // offset mal, un limite falso no deja mover el brazo. Fuera de calibracion siempre aplican
+        public static final boolean kEncoderLimitsInCalibration = true;
         // Lectura cruda del encoder (grados) con el brazo abajo, donde lo detecta el TOF  [PROVISIONAL]
-        public static final double kEncoderOffsetDeg = 0.0;
+        public static final double kEncoderOffsetDeg = 107.3144;
 
         // Reduccion motor -> brazo. Tiene backlash: el rotor solo se usa como referencia  [PROVISIONAL]
         public static final double kMotorToArmReduction = 100.0;
@@ -164,10 +171,10 @@ public final class Constants {
         // Niveles en grados (positivo = subir): A = piso, B = medio, Y = arriba  [PROVISIONAL]
         public static final double kPositionFloorDeg = 0.0;
         public static final double kPositionMidDeg = 45.0;   // [PROVISIONAL]
-        public static final double kPositionUpDeg = 90.0;    // [PROVISIONAL]
+        public static final double kPositionUpDeg = 100.0;    // [PROVISIONAL]
         // Rango permitido del brazo: nunca debajo del piso ni arriba del maximo  [PROVISIONAL]
         public static final double kMinAngleDeg = 0.0;
-        public static final double kMaxAngleDeg = 95.0;
+        public static final double kMaxAngleDeg = 110.0;
 
         // Error maximo para decir "en meta"  [SUGERIDO]
         public static final double kToleranceDeg = 1.5;
@@ -179,7 +186,9 @@ public final class Constants {
         public static final double kI = 0.0;   // [SUGERIDO]
         public static final double kD = 0.0;   // [SUGERIDO]
         // Feedforward: kG sostiene el peso, kS vence friccion  [SUGERIDO]
-        public static final double kG = 0.30;
+        // kG en 0: el brazo se sostiene solo por la friccion de la reduccion. Si se mide, es el
+        // promedio de los voltios en que apenas sube y apenas baja; kS, la mitad de la diferencia
+        public static final double kG = 0.0;
         public static final double kS = 0.0;     // [SUGERIDO]
         // Voltios por grado/s. Teorico: 12 V / (6000 rpm / 100 * 6 grados/s por rpm) = 0.033  [SUGERIDO]
         public static final double kV = 0.033;
@@ -187,11 +196,14 @@ public final class Constants {
         public static final double kHorizontalOffsetDeg = 0.0;
 
         // Perfil trapezoidal: velocidad y aceleracion maximas del brazo  [SUGERIDO]
-        public static final double kMaxVelDegPerSec = 60.0;
-        public static final double kMaxAccelDegPerSecSq = 120.0;   // [SUGERIDO]
+        public static final double kMaxVelDegPerSec = 135.0;
+        public static final double kMaxAccelDegPerSecSq = 270.0;   // [SUGERIDO]
+        // Al bajar la gravedad ayuda: perfil mas lento para que no golpee abajo  [SUGERIDO]
+        public static final double kMaxVelDownDegPerSec = 60.0;
+        public static final double kMaxAccelDownDegPerSecSq = 120.0;   // [SUGERIDO]
 
         // Tope de voltaje en lazo cerrado y en el TalonFX  [SUGERIDO]
-        public static final double kMaxVolts = 4.0;
+        public static final double kMaxVolts = 8.0;
         // Voltaje a stick completo en manual y zona muerta del stick  [SUGERIDO]
         public static final double kManualMaxVolts = 3.0;
         public static final double kManualDeadband = 0.1;   // [SUGERIDO]

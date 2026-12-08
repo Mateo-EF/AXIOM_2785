@@ -12,6 +12,8 @@ import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.math.controller.ArmFeedforward;
 import edu.wpi.first.math.controller.PIDController;
 import edu.wpi.first.math.controller.ProfiledPIDController;
+import edu.wpi.first.math.filter.Debouncer;
+import edu.wpi.first.math.filter.Debouncer.DebounceType;
 import edu.wpi.first.math.trajectory.TrapezoidProfile;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.TimedRobot;
@@ -34,18 +36,28 @@ public class ArmSubsystem extends SubsystemBase {
     private static final double kMechanismSize = 2.0;
     private static final double kMechanismArmLength = 0.8;
 
+    private static final TrapezoidProfile.Constraints kUpConstraints = new TrapezoidProfile.Constraints(
+            ArmConstants.kMaxVelDegPerSec, ArmConstants.kMaxAccelDegPerSecSq);
+    private static final TrapezoidProfile.Constraints kDownConstraints = new TrapezoidProfile.Constraints(
+            ArmConstants.kMaxVelDownDegPerSec, ArmConstants.kMaxAccelDownDegPerSecSq);
+
     private final ArmIO io;
     private final boolean calibration;
+    // True si los limites por angulo NO aplican (calibracion sin kEncoderLimitsInCalibration)
+    private final boolean ignoreAngleLimits;
     // Perfil trapezoidal + PID en grados: sube suave y sostiene la meta
     private final ProfiledPIDController pid = new ProfiledPIDController(
             ArmConstants.kP, ArmConstants.kI, ArmConstants.kD,
-            new TrapezoidProfile.Constraints(ArmConstants.kMaxVelDegPerSec, ArmConstants.kMaxAccelDegPerSecSq));
+            kUpConstraints);
     // PID de la bajada lenta tras un atasco (sigue un setpoint que baja a velocidad fija)
     private final PIDController faultPid =
             new PIDController(ArmConstants.kP, ArmConstants.kI, ArmConstants.kD);
     // kG compensa el peso, kV la velocidad pedida (grados/s), kS la friccion
     private final ArmFeedforward feedforward =
             new ArmFeedforward(ArmConstants.kS, ArmConstants.kG, ArmConstants.kV);
+    // Filtro del TOF: sube al instante, baja solo tras kTofHoldSeconds sin ver el brazo
+    private final Debouncer lowerLimitFilter =
+            new Debouncer(ArmConstants.kTofHoldSeconds, DebounceType.kFalling);
     private final Timer jamTimer = new Timer();
     private final Timer faultTimer = new Timer();
     private final Mechanism2d mechanism = new Mechanism2d(kMechanismSize, kMechanismSize);
@@ -85,6 +97,8 @@ public class ArmSubsystem extends SubsystemBase {
     private boolean tofConnected = true;
     private boolean encoderOk = true;
     private boolean lowerLimit = false;
+    // Lectura del TOF de este ciclo, sin filtrar (para ver el parpadeo en el dashboard)
+    private boolean lowerLimitRaw = false;
     private boolean backSwitch = false;
 
     // Robot real: el modo calibracion sale de Constants
@@ -94,8 +108,14 @@ public class ArmSubsystem extends SubsystemBase {
 
     // Para tests: permite probar con y sin calibracion
     public ArmSubsystem(ArmIO io, boolean calibration) {
+        this(io, calibration, ArmConstants.kEncoderLimitsInCalibration);
+    }
+
+    // Para tests: tambien elige si en calibracion aplican los limites por angulo
+    public ArmSubsystem(ArmIO io, boolean calibration, boolean encoderLimitsInCalibration) {
         this.io = io;
         this.calibration = calibration;
+        this.ignoreAngleLimits = calibration && !encoderLimitsInCalibration;
         readSensors();
         holdCurrentAngle();
         SmartDashboard.putData(kPrefix + "Mecanismo", mechanism);
@@ -128,19 +148,21 @@ public class ArmSubsystem extends SubsystemBase {
         return MathUtil.clamp(out, -cap, cap);
     }
 
-    // Subir bloqueado: switch de atras, o (calibrado) en el angulo maximo
-    public static boolean isUpBlocked(boolean backSwitch, boolean calibration, double angleDeg) {
-        return backSwitch || (!calibration && angleDeg >= ArmConstants.kMaxAngleDeg);
+    // Subir bloqueado: switch de atras, O el encoder en el angulo maximo (si aplican los
+    // limites por angulo)
+    public static boolean isUpBlocked(boolean backSwitch, boolean ignoreAngleLimits, double angleDeg) {
+        return backSwitch || (!ignoreAngleLimits && angleDeg >= ArmConstants.kMaxAngleDeg);
     }
 
-    // Bajar bloqueado: el TOF ve el brazo, o (calibrado) en el angulo minimo. En calibracion
-    // sin TOF no hay ningun limite de abajo confiable: no se permite bajar
+    // Bajar bloqueado: el TOF ve el brazo, O el encoder en el angulo minimo (si aplican los
+    // limites por angulo). Sin limites por angulo y sin TOF no hay ningun limite de abajo
+    // confiable: no se permite bajar
     public static boolean isDownBlocked(boolean lowerLimit, boolean tofConnected,
-                                        boolean calibration, double angleDeg) {
+                                        boolean ignoreAngleLimits, double angleDeg) {
         if (lowerLimit) {
             return true;
         }
-        if (calibration) {
+        if (ignoreAngleLimits) {
             return !tofConnected;
         }
         return angleDeg <= ArmConstants.kMinAngleDeg;
@@ -170,8 +192,11 @@ public class ArmSubsystem extends SubsystemBase {
         }
         readSensors();
         state = level;
+        goal = clampAngle(goal);
+        // Subir y bajar usan perfiles distintos: la bajada va mas lenta
+        pid.setConstraints(goal < angleDeg ? kDownConstraints : kUpConstraints);
         pid.reset(angleDeg, velocityDegPerSec);
-        pid.setGoal(clampAngle(goal));
+        pid.setGoal(goal);
         return true;
     }
 
@@ -250,7 +275,8 @@ public class ArmSubsystem extends SubsystemBase {
             motorOffsetSet = true;
         }
         motorAngleDeg = rawMotorDeg + motorOffsetDeg;
-        lowerLimit = io.isLowerLimitDetected();
+        lowerLimitRaw = io.isLowerLimitDetected();
+        lowerLimit = lowerLimitFilter.calculate(lowerLimitRaw);
         backSwitch = io.isBackSwitchPressed();
         tofRangeMm = io.getTofRangeMm();
         tofRangeValid = io.isTofRangeValid();
@@ -270,7 +296,7 @@ public class ArmSubsystem extends SubsystemBase {
         } else if (!tofWarned) {
             tofWarned = true;
             DriverStation.reportWarning("Brazo: el TOF no responde. Sin limite de abajo por sensor"
-                    + (calibration ? "; en calibracion no se permite bajar" : ""), false);
+                    + (ignoreAngleLimits ? "; sin limites por angulo no se permite bajar" : ""), false);
         }
     }
 
@@ -391,11 +417,11 @@ public class ArmSubsystem extends SubsystemBase {
     }
 
     private boolean upBlocked() {
-        return isUpBlocked(backSwitch, calibration, angleDeg);
+        return isUpBlocked(backSwitch, ignoreAngleLimits, angleDeg);
     }
 
     private boolean downBlocked() {
-        return isDownBlocked(lowerLimit, tofConnected, calibration, angleDeg);
+        return isDownBlocked(lowerLimit, tofConnected, ignoreAngleLimits, angleDeg);
     }
 
     // Unica salida de voltaje al motor: siempre pasa por limitVolts
@@ -499,6 +525,7 @@ public class ArmSubsystem extends SubsystemBase {
         armLigament.setAngle(angleDeg);
         SmartDashboard.putString(kPrefix + "Estado", state.name());
         SmartDashboard.putBoolean(kPrefix + "Calibracion", calibration);
+        SmartDashboard.putBoolean(kPrefix + "LimitesPorAngulo", !ignoreAngleLimits);
         SmartDashboard.putNumber(kPrefix + "AnguloDeg", angleDeg);
         SmartDashboard.putNumber(kPrefix + "EncoderCrudoDeg", rawEncoderDeg);
         SmartDashboard.putNumber(kPrefix + "AnguloMotoresDeg", motorAngleDeg);
@@ -516,6 +543,7 @@ public class ArmSubsystem extends SubsystemBase {
         SmartDashboard.putNumber(kPrefix + "VoltiosLider", leaderVolts);
         SmartDashboard.putNumber(kPrefix + "VoltiosSeguidor", followerVolts);
         SmartDashboard.putBoolean(kPrefix + "LimiteAbajoTOF", lowerLimit);
+        SmartDashboard.putBoolean(kPrefix + "LimiteAbajoTOFCrudo", lowerLimitRaw);
         SmartDashboard.putBoolean(kPrefix + "LimiteAtrasSwitch", backSwitch);
         SmartDashboard.putNumber(kPrefix + "TofRangoMm", tofRangeMm);
         SmartDashboard.putBoolean(kPrefix + "TofValido", tofRangeValid);

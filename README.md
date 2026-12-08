@@ -277,6 +277,8 @@ Las banderas de sentido (`kLeaderInverted`, `kFollowerOpposesLeader`, `kEncoderI
 | Seguidor opuesto al líder (cambiar si los motores **pelean**) | `kFollowerOpposesLeader` | `true` | PROVISIONAL |
 | Invertir el encoder (cambiar si al subir el ángulo **baja**) | `kEncoderInverted` | `false` | PROVISIONAL |
 | Modo calibración (sin niveles, solo manual, sin kG) | `kCalibration` | `true` | Cambiar a `false` al terminar de calibrar |
+| Límites por ángulo también en calibración | `kEncoderLimitsInCalibration` | `true` | Solo con el offset del encoder ya medido |
+| Tiempo que el límite del TOF aguanta lecturas perdidas (s) | `kTofHoldSeconds` | `0.3` | SUGERIDO |
 | Lectura cruda del encoder con el brazo abajo (offset, °) | `kEncoderOffsetDeg` | `0.0` | PROVISIONAL |
 | Reducción motor → brazo | `kMotorToArmReduction` | `100.0` | PROVISIONAL |
 | Nivel piso (°) | `kPositionFloorDeg` | `0` | PROVISIONAL |
@@ -291,6 +293,7 @@ Las banderas de sentido (`kLeaderInverted`, `kFollowerOpposesLeader`, `kEncoderI
 | Feedforward: kV (V por °/s) | `kV` | `0.033` | SUGERIDO |
 | Ángulo real vs horizontal cuando el brazo marca 0 (°) | `kHorizontalOffsetDeg` | `0.0` | PROVISIONAL |
 | Velocidad / aceleración máxima en niveles (°/s, °/s²) | `kMaxVelDegPerSec` / `kMaxAccelDegPerSecSq` | `60` / `120` | SUGERIDO |
+| Velocidad y aceleración máximas al bajar | `kMaxVelDownDegPerSec`, `kMaxAccelDownDegPerSecSq` | `60`, `120` | SUGERIDO |
 | Tope de voltaje del brazo (código y TalonFX) | `kMaxVolts` | `4.0` | SUGERIDO |
 | Voltaje a stick completo en manual | `kManualMaxVolts` | `3.0` | SUGERIDO |
 | Zona muerta del stick en manual | `kManualDeadband` | `0.1` | SUGERIDO |
@@ -333,7 +336,7 @@ Palabras que vas a ver:
 
 ### Reglas y seguridades
 
-1. **Modo calibración** (`kCalibration = true`): A, B y Y se rechazan. Solo funciona el manual, sin kG. **En calibración no hay límites por ángulo: solo el TOF y el switch de atrás detienen el brazo.**
+1. **Modo calibración** (`kCalibration = true`): A, B y Y se rechazan. Solo funciona el manual, sin kG. **En calibración los límites por ángulo solo aplican si `kEncoderLimitsInCalibration = true`** (ponla en `true` hasta tener bien `kEncoderOffsetDeg` y `kEncoderInverted`); con ella en `false`, solo el TOF y el switch de atrás detienen el brazo.
 2. Deshabilitado o en `BREAK`: se ignora todo pedido.
 3. Los niveles se pueden pedir desde cualquier posición. Toda meta queda dentro de `kMinAngleDeg`..`kMaxAngleDeg`.
 4. Todo voltaje pasa por una sola función de límites, en todos los estados:
