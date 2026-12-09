@@ -305,7 +305,7 @@ public final class Constants {
         public static final double kWorkMaxPos = 0.86;
         // Garra abierta y cerrada sin pieza (referencia de cierre)  [PROVISIONAL]
         public static final double kOpenPos = 0.4448;
-        public static final double kClosedPos = 0.8281;   // [PROVISIONAL]
+        public static final double kClosedPos = 0.8281;   // [PROVISIONAL] 
         // Error maximo para decir "llego" (vueltas)  [SUGERIDO]
         public static final double kPosTolerance = 0.01;
 
@@ -317,7 +317,7 @@ public final class Constants {
         // debe depender de que tan cerca quede de kClosedPos  [SUGERIDO]
         public static final double kCloseVolts = 0.8;
         // Apriete fijo con pieza (positivo = cerrar): lo minimo que no suelte la pieza  [SUGERIDO]
-        public static final double kHoldVolts = 0.7;
+        public static final double kHoldVolts = 0.85;
         // Voltaje del manual en calibracion  [SUGERIDO]
         public static final double kManualVolts = 0.6;
         // Zona de frenado: a menos de esta distancia (vueltas) de un limite, el voltaje hacia ese
