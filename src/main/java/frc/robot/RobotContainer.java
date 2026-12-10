@@ -59,6 +59,7 @@ public class RobotContainer {
 
         autoChooser.setDefaultOption(AutoConstants.kDoNothingName, Autos.doNothing(drive));
         autoChooser.addOption(AutoConstants.kForwardName, Autos.forwardForTime(drive));
+        autoChooser.addOption(AutoConstants.kL3ScoreName, Autos.l3Score(drive, arm, intake));
         SmartDashboard.putData("Autonomo/Selector", autoChooser);
 
         configureBindings();
