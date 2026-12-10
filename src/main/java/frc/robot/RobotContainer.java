@@ -12,7 +12,6 @@ import edu.wpi.first.wpilibj.smartdashboard.SendableChooser;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
-import frc.robot.Constants.ArmConstants;
 import frc.robot.Constants.AutoConstants;
 import frc.robot.Constants.DriveConstants;
 import frc.robot.Constants.IntakeConstants;
@@ -26,29 +25,33 @@ import frc.robot.subsystems.arm.ArmSubsystem;
 import frc.robot.subsystems.drive.DriveIOCTRE;
 import frc.robot.subsystems.drive.DriveIOSim;
 import frc.robot.subsystems.drive.DriveSubsystem;
+import frc.robot.util.AllianceSelector;
+import frc.robot.Constants.ArmConstants;
 import frc.robot.subsystems.intake.IntakeIOSim;
 import frc.robot.subsystems.intake.IntakeIOTalonFX;
 import frc.robot.subsystems.intake.IntakeSubsystem;
-import frc.robot.util.AllianceSelector;
 
 public class RobotContainer {
 
-    private final DriveSubsystem drive;
+
     private final ArmSubsystem arm;
     private final IntakeSubsystem intake;
+    private final DriveSubsystem drive;
     // Listo para el reto: aun sin hardware
     @SuppressWarnings("unused")
     private final Subsistema1 subsistema1 = new Subsistema1();
     private final AllianceSelector alliance = new AllianceSelector();
 
-    // Un solo piloto controla todo el robot
     private final CommandXboxController driver =
             new CommandXboxController(OperatorConstants.kDriverControllerPort);
+    @SuppressWarnings("unused")
+    private final CommandXboxController operator =
+            new CommandXboxController(OperatorConstants.kOperatorControllerPort);
 
     private final SendableChooser<Command> autoChooser = new SendableChooser<>();
 
     // Valida la configuracion, publica el selector y conecta controles
-    public RobotContainer() {
+        public RobotContainer() {
         // Junta los problemas del chasis, brazo, garra y banderas para reportarlos y para Config/OK
         List<String> problems = new ArrayList<>(DriveConstants.validate());
         problems.addAll(ArmConstants.validate());
@@ -93,6 +96,7 @@ public class RobotContainer {
 
         autoChooser.setDefaultOption(AutoConstants.kDoNothingName, Autos.doNothing(drive));
         autoChooser.addOption(AutoConstants.kForwardName, Autos.forwardForTime(drive));
+        autoChooser.addOption(AutoConstants.kL3ScoreName, Autos.l3Score(drive, arm, intake));
         SmartDashboard.putData("Autonomo/Selector", autoChooser);
 
         configureBindings();
@@ -103,9 +107,7 @@ public class RobotContainer {
         return enabled && !simulation && !blockingErrors;
     }
 
-    // Un solo piloto: stick izquierdo avance, derecho giro, LB modo lento,
-    // A/B/Y niveles del brazo, Start entra/sale del manual (stick derecho Y mueve el brazo),
-    // RT comer (cerrar) y LT abrir la garra
+    // Controles: stick izquierdo avance, derecho giro, boton de modo lento (kSlowModeButton)
     private void configureBindings() {
         // En manual el stick derecho es solo del brazo: el chasis recibe giro 0, asi
         // un giro accidental no mueve el robot
@@ -136,13 +138,10 @@ public class RobotContainer {
         // TODO (reto): bindings de subsistema1, por ejemplo:
         // driver.x().whileTrue(subsistema1.algunComando());
     }
-
-    // Un boton del piloto pide un nivel del brazo. En calibracion ni se agenda el comando:
-    // asi el boton no interrumpe el manual
     private void bindArmPosition(int button, ArmSubsystem.State level) {
         driver.button(button).and(DriverStation::isTeleopEnabled).and(() -> !arm.isCalibration())
                 .onTrue(arm.positionCommand(level));
-    }
+    }   
 
     // Autonomo elegido en el dashboard; si no hay, no hace nada
     public Command getAutonomousCommand() {

@@ -418,9 +418,14 @@ public final class Constants {
         // Garra: gatillo derecho (RT) = comer/cerrar, izquierdo (LT) = abrir. Cuenta como
         // presionado arriba de este valor (0 a 1)  [SUGERIDO]
         public static final double kTriggerThreshold = 0.5;
+        public static final int kOperatorControllerPort = 1;  // [DECIDIDO] default, ajustable
+
+        // Boton del modo lento del piloto: bumper izquierdo (LB)  [SUGERIDO]
+
+
     }
 
-    public static final class AutoConstants {
+public static final class AutoConstants {
 
         private AutoConstants() {}
 
@@ -430,6 +435,17 @@ public final class Constants {
         public static final double kForwardPercent = 0.40;
         public static final String kDoNothingName = "No hacer nada";
         public static final String kForwardName = "Avanzar 3 segundos";
+        //NUEVO
+        public static final double kL3DrivePercent = 0.40;
+        public static final double kL3TurnPercent = 0.30;
+        public static final double kL3Turn90Seconds = 1.0;   // ajustar hasta que gire 90 grados
+        public static final double kL3FirstForwardSeconds = 1.0;
+        public static final double kL3SecondForwardSeconds = 5.0;
+        public static final double kL3BackSeconds = 0.8;
+        public static final double kL3PauseSeconds = 1.0;
+        public static final double kL3ArmSeconds = 2.0;
+        public static final double kL3IntakeSeconds = 1.0;
+        public static final String kL3ScoreName = "Anotar L3";
     }
 
     public static final class AllianceConstants {
