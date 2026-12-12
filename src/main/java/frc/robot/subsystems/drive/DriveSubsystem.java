@@ -62,11 +62,11 @@ public class DriveSubsystem extends SubsystemBase {
         setOutputs(speeds.left * DriveConstants.kMaxOutput, speeds.right * DriveConstants.kMaxOutput);
     }
 
-    // Salida directa (autos): solo limita a [-1, 1]
+    // Salida directa (autos): sol limita a [-1, 1]
     public void setOutputs(double left, double right) {
         leftDemand = MathUtil.clamp(left, -1.0, 1.0);
         rightDemand = MathUtil.clamp(right, -1.0, 1.0);
-        io.setOutputs(leftDemand, rightDemand);
+        io.setOutputs(leftDemand*0.85, rightDemand);
     }
 
     // Paro total: demandas en cero y rampas reiniciadas

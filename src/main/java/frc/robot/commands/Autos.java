@@ -49,8 +49,8 @@ public final class Autos {
                 // 5. Girar 90 grados a la izquierda
                 driveForTime(drive, -turn, turn, turnTime),
                 Commands.waitSeconds(pause),
-                // 6. Retroceder
-                driveForTime(drive, speed, speed, AutoConstants.kL3BackSeconds),
+                // 6. Retrocederb
+                driveForTime(drive, -speed, -speed, AutoConstants.kL3BackSeconds),
                 Commands.waitSeconds(pause),
                 // 7. Subir el brazo a 100 grados
                 Commands.deadline(
